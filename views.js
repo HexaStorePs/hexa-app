@@ -3,7 +3,7 @@
 
 const Views = {
   data: null,
-  async load() { if (!this.data) { try { this.data = await API.call("POST", "/hexa/views", {}); } catch { this.data = {}; } } return this.data; },
+  async load(force) { if (!this.data || force) { try { this.data = await API.call("POST", "/hexa/views", {}); Saved.set("views", this.data); } catch { this.data = this.data || {}; } } return this.data; },
   of(dbId) { return this.data?.[hexId(dbId)] || null; },
 };
 

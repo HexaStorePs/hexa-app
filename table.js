@@ -119,12 +119,18 @@ class TableView {
   }
 
   async load() {
-    const my = ++this.loadSeq;
+    const my = ++this.loadSeq, q = this.apiQuery(), ck = "rows." + hexId(this.dbId) + "." + JSON.stringify(q);
     this.status("بيحمّل…");
     try {
-      const rows = await API.queryAll(this.dbId, this.apiQuery(), (part) => { if (my === this.loadSeq) { this.rows = part; this.drawBody(); this.status(""); } });
+      // the rows this device saw last time show at once; the fresh ones replace them when they arrive
+      const old = await Saved.get(ck);
       if (my !== this.loadSeq) return;
-      this.rows = rows;
+      if (old && old.length) { this.rows = old; this.drawBody(); this.status(""); performance.mark("hexa-rows-saved"); }
+      let drawn = !!(old && old.length);
+      const rows = await API.queryAll(this.dbId, q, (part) => { if (my === this.loadSeq && !drawn) { drawn = true; this.rows = part; this.drawBody(); this.status(""); } });
+      if (my !== this.loadSeq) return;
+      this.rows = rows; performance.mark("hexa-rows-fresh");
+      Saved.set(ck, rows);
       const ids = rows.flatMap((r) => this.cols().flatMap((n) => relIds(r.properties[n])));
       this.drawBody();
       if (ids.length) { await API.resolveTitles(ids); if (my === this.loadSeq) this.drawBody(); }
@@ -163,7 +169,7 @@ class TableView {
   }
 
   /* -------------------------------------------------- the table */
-  width(n) { return this.st.widths[n] || (this.props[n]?.type === "title" ? 280 : 200); }
+  width(n) { const phone = innerWidth <= 760; return this.st.widths[n] || (this.props[n]?.type === "title" ? (phone ? 190 : 280) : (phone ? 150 : 200)); }
   /* -------------------------------------------------- board (grouped cards) and list views */
   drawBoard() {
     const g = this.view.groupBy.property, sp = this.props[g], rows = this.visibleRows();
@@ -294,7 +300,11 @@ class TableView {
       if (sp.type === "title") td.append(el("button", { class: "open-btn", onclick: (e) => { e.stopPropagation(); this.nav.openPage(r.id, this.dbId); } }, "⤢ OPEN"));
       const ct = sp.type === "number" ? "" : copyText(v); // copy button on text cells (Password, ids...)
       if (ct) { td.classList.add("has-copy"); td.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(ct); toast("اتنسخ"); } })); }
-      if (!READONLY.has(sp.type)) td.addEventListener("click", (e) => { if (e.target.closest(".rel, a, .copy-btn")) return; this.edit(td, r, n); });
+      if (!READONLY.has(sp.type)) td.addEventListener("click", (e) => {
+        if (e.target.closest(".rel, a, .copy-btn")) return;
+        if (sp.type === "title" && innerWidth <= 760) return this.nav.openPage(r.id, this.dbId); // phone: tapping the name opens the page (Notion app)
+        this.edit(td, r, n);
+      });
       tr.append(td);
     }
     tr.append(el("td"));

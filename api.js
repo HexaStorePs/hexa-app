@@ -5,6 +5,18 @@ const DEV = location.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(l
 const SERVER = DEV ? location.origin + "/hx" : "https://lzakruhbmrugzrcgtwhl.supabase.co/functions/v1/hexa-server";
 const TOKEN_KEY = "hexa.ws.token", USER_KEY = "hexa.ws.user";
 
+/* what was shown last time, kept on this device (IndexedDB): pages open at once and fresh data replaces it a moment later (like Notion) */
+const Saved = {
+  db: null,
+  open() {
+    if (!this.db) this.db = new Promise((ok) => { try { const r = indexedDB.open("hexa-cache", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => ok(r.result); r.onerror = () => ok(null); } catch { ok(null); } });
+    return this.db;
+  },
+  async get(k) { const d = await this.open(); if (!d) return undefined; return new Promise((ok) => { try { const q = d.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(undefined); } catch { ok(undefined); } }); },
+  async set(k, v) { const d = await this.open(); if (!d) return; try { d.transaction("kv", "readwrite").objectStore("kv").put(v, k); } catch {} },
+  async clear() { const d = await this.open(); if (!d) return; try { d.transaction("kv", "readwrite").objectStore("kv").clear(); } catch {} },
+};
+
 const API = {
   token: localStorage.getItem(TOKEN_KEY) || (DEV ? "dev" : ""), // "dev": the test server puts the test session in
   user: JSON.parse(localStorage.getItem(USER_KEY) || "null"),
@@ -29,16 +41,21 @@ const API = {
     localStorage.setItem(TOKEN_KEY, d.token); localStorage.setItem(USER_KEY, JSON.stringify(this.user));
   },
   signOut() {
+    Saved.clear();
     localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); this.token = ""; this.user = null;
     if (globalThis.App) App.start();
   },
   async logout() { try { await this.call("POST", "/hexa/logout", {}); } catch {} this.signOut(); },
 
-  async workspace(force) { if (!this.ws || force) this.ws = await this.call("POST", "/hexa/workspace", {}); return this.ws; },
+  async workspace(force) { if (!this.ws || force) { this.ws = await this.call("POST", "/hexa/workspace", {}); Saved.set("ws", this.ws); } return this.ws; },
   dbInfo(id) { const h = hexId(id); return (this.ws?.databases || []).find((d) => hexId(d.id) === h || hexId(d.data_source_id) === h); },
   async schema(dbId) {
     const k = hexId(dbId);
-    if (!this.schemas.has(k)) this.schemas.set(k, await this.call("GET", `/v1/databases/${dbId}`));
+    if (!this.schemas.has(k)) {
+      const fresh = this.call("GET", `/v1/databases/${dbId}`).then((d) => { this.schemas.set(k, d); Saved.set("schema." + k, d); return d; });
+      const old = await Saved.get("schema." + k);
+      if (old) { this.schemas.set(k, old); fresh.catch(() => {}); } else await fresh;
+    }
     return this.schemas.get(k);
   },
   async queryAll(dbId, body = {}, onPage) {

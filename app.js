@@ -8,7 +8,15 @@ const App = {
   async start() {
     Pop.closeAll(); this.peek?.close?.();
     if (!API.token) return this.loginScreen();
-    try { await API.workspace(true); await Views.load(); if (!API.user) API.user = await API.call("GET", "/hexa/me"); this.applyNotionLook(); } catch (e) { if (!API.token) return; return this.root.replaceChildren(el("div", { class: "login" }, el("p", { text: e.message }))); }
+    // open at once with what this device saw last time, then bring everything fresh in the background (all three together)
+    const [ws, vs] = await Promise.all([Saved.get("ws"), Saved.get("views")]);
+    const fresh = Promise.all([API.workspace(true), Views.load(true), API.call("GET", "/hexa/me").then((u) => { API.user = u; localStorage.setItem(USER_KEY, JSON.stringify(u)); })]);
+    if (ws && vs && API.user) {
+      API.ws = ws; Views.data = vs; this.applyNotionLook(); this.shell(); this.route();
+      fresh.then(() => { this.applyNotionLook(); this.drawSide(); }).catch(() => {});
+      return;
+    }
+    try { await fresh; this.applyNotionLook(); } catch (e) { if (!API.token) return; return this.root.replaceChildren(el("div", { class: "login" }, el("p", { text: e.message }))); }
     this.shell();
     this.route();
   },
@@ -179,7 +187,7 @@ const App = {
     this.current = null; this.view = null; this.drawSide();
     document.title = "Hexa System";
     const ws = API.ws, u = API.user || {};
-    const grid = el("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "12px", marginTop: "20px" } });
+    const grid = el("div", { class: "home-grid", style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "12px", marginTop: "20px" } });
     for (const d of ws.databases) grid.append(el("div", { class: "side-item", style: { height: "auto", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px", margin: 0, display: "block" }, onclick: () => this.go("db", d.id) },
       el("div", { class: "home-ic" }, iconEl(d.icon, "🗂️")), el("div", { dir: "auto", style: { fontWeight: 600, color: "var(--text)", marginTop: "6px" }, text: d.title }), el("div", { class: "muted", style: { fontSize: "12px" }, text: d.count + " صفحة" })));
     const recent = el("div", { style: { marginTop: "30px" } }, el("div", { class: "menu-label", style: { padding: "0 0 6px" }, text: "آخر حاجات اتعدلت" }));
