@@ -1,0 +1,269 @@
+/* HEXA Workspace: the app shell (login, sidebar, navigation, quick find) */
+"use strict";
+
+const App = {
+  view: null, peek: null, current: null,
+  root: document.getElementById("app"),
+
+  async start() {
+    Pop.closeAll(); this.peek?.close?.();
+    if (!API.token) return this.loginScreen();
+    try { await API.workspace(true); await Views.load(); if (!API.user) API.user = await API.call("GET", "/hexa/me"); this.applyNotionLook(); } catch (e) { if (!API.token) return; return this.root.replaceChildren(el("div", { class: "login" }, el("p", { text: e.message }))); }
+    this.shell();
+    this.route();
+  },
+
+  /* ---------------------------------------------------------- login */
+  loginScreen(first) {
+    const name = el("input", { placeholder: "الاسم", autocomplete: "username", dir: "auto" });
+    const code = el("input", { placeholder: "كود التفعيل" });
+    const pw = el("input", { type: "password", placeholder: first ? "باسورد جديد (8 على الأقل)" : "الباسورد", autocomplete: first ? "new-password" : "current-password" });
+    const err = el("div", { class: "err" });
+    const go = el("button", { class: "go", text: first ? "فعّل وادخل" : "ادخل" });
+    const submit = async () => {
+      err.textContent = ""; go.disabled = true;
+      try { if (first) await API.activate(name.value.trim(), code.value.trim(), pw.value); else await API.login(name.value.trim(), pw.value); this.start(); }
+      catch (e) { err.textContent = e.message; } finally { go.disabled = false; }
+    };
+    go.onclick = submit;
+    for (const i of [name, code, pw]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
+    this.root.replaceChildren(el("div", { class: "login" },
+      el("div", { class: "ws-logo", style: { width: "48px", height: "48px", fontSize: "22px", margin: "0 auto 16px", borderRadius: "10px" }, text: "H" }),
+      el("h1", { text: "HEXA" }), el("p", { text: "ادخل بحساب HEXA SERVER" }),
+      el("div", { class: "tabs" }, el("button", { class: first ? "" : "on", text: "دخول", onclick: () => this.loginScreen(false) }), el("button", { class: first ? "on" : "", text: "أول مرة", onclick: () => this.loginScreen(true) })),
+      name, first ? code : null, pw, go, err));
+    name.focus();
+  },
+
+  /** database titles, icons and parent pages as Notion shows them */
+  applyNotionLook() {
+    for (const d of API.ws.databases) {
+      const nv = Views.of(d.id); if (!nv) continue;
+      d.title = nv.title || d.title; d.icon = notionIcon(nv.icon) || d.icon; d.parent = nv.parent || null;
+    }
+  },
+  /* ---------------------------------------------------------- shell */
+  shell() {
+    const phone = matchMedia("(max-width: 760px)").matches; // on a phone the sidebar is a drawer, closed at start
+    this.side = el("div", { class: "sidebar" + (phone || localStorage.getItem("hexa.ws.side") === "0" ? " closed" : "") });
+    this.sideShade = el("div", { class: "side-shade", onclick: () => this.toggleSide(true) });
+    this.main = el("div", { class: "main" });
+    this.root.replaceChildren(this.side, this.sideShade, this.main);
+    this.drawSide();
+  },
+  drawSide() {
+    const ws = API.ws, u = API.user || {};
+    const list = el("div", { class: "side-scroll" }, el("div", { class: "side-head", text: "Workspace" }));
+    // the order you dragged things into (saved in this browser), like Notion's sidebar
+    const order = JSON.parse(localStorage.getItem("hexa.ws.order") || "[]");
+    const rank = (n) => { const i = order.indexOf(hexId(n.id)); return i < 0 ? 1e6 : i; };
+    const dbs = [...ws.databases];
+    // one tree like Notion's sidebar: workspace pages and databases, children under their parent page
+    const pages = (ws.pages || []);
+    const kidsOf = new Map(); const add = (pid, node) => { if (!kidsOf.has(pid)) kidsOf.set(pid, []); kidsOf.get(pid).push(node); };
+    const pageIds = new Set(pages.map((p) => hexId(p.id)));
+    for (const p of pages) add(p.parent_id && pageIds.has(hexId(p.parent_id)) ? hexId(p.parent_id) : "", { kind: "page", ...p });
+    for (const d of dbs) add(d.parent && pageIds.has(hexId(d.parent.id)) ? hexId(d.parent.id) : d.parent ? "p:" + d.parent.id : "", { kind: "db", ...d });
+    // a parent page we can't read yet still groups its databases
+    for (const d of dbs) if (d.parent && !pageIds.has(hexId(d.parent.id)) && !kidsOf.has("seen:" + d.parent.id)) { kidsOf.set("seen:" + d.parent.id, []); add("", { kind: "page", id: d.parent.id, title: d.parent.title, icon: null, virtual: true }); }
+    for (const arr of kidsOf.values()) arr.sort((a, b) => rank(a) - rank(b));
+    let drag = null; // { key, parent }
+    const clearMarks = () => list.querySelectorAll(".drop-above, .drop-below").forEach((x) => x.classList.remove("drop-above", "drop-below"));
+    const node = (n, depth, parent = "") => {
+      const key = n.kind === "page" ? (n.virtual ? "p:" + n.id : hexId(n.id)) : null;
+      const kids = key ? kidsOf.get(key) || [] : [];
+      const active = n.kind === "db" ? this.current && hexId(this.current) === hexId(n.id) : this.peek && hexId(this.peek.id) === hexId(n.id);
+      const openK = "hexa.ws.open." + n.id; let open = localStorage.getItem(openK) === "1";
+      const box = el("div");
+      const kidBox = el("div", { class: "side-kids", style: { display: open ? "" : "none" } });
+      const arrow = kids.length ? el("span", { class: "side-arrow" + (open ? " open" : ""), text: "▶", onclick: (e) => { e.stopPropagation(); open = !open; localStorage.setItem(openK, open ? "1" : "0"); kidBox.style.display = open ? "" : "none"; arrow.classList.toggle("open", open); } }) : el("span", { class: "side-arrow none" });
+      const row = el("div", { class: "side-item" + (active ? " active" : ""), title: n.title, style: { paddingLeft: 8 + depth * 14 + "px" },
+        onclick: () => (n.kind === "db" ? this.go("db", n.id) : n.virtual ? arrow.click() : this.openPage(n.id, { full: true })) },
+        arrow, el("span", { class: "ico" }, iconEl(n.icon, n.kind === "db" ? "🗂️" : "📄")), el("span", { class: "lbl", dir: "auto", text: n.title || "Untitled" }), n.kind === "db" ? el("span", { class: "cnt", text: n.count }) : null);
+      // drag up or down among the items at the same level
+      const me = hexId(n.id);
+      row.draggable = true;
+      row.addEventListener("dragstart", (e) => { drag = { key: me, parent }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", n.title || ""); row.classList.add("dragging"); });
+      row.addEventListener("dragend", () => { drag = null; row.classList.remove("dragging"); clearMarks(); });
+      row.addEventListener("dragover", (e) => {
+        if (!drag || drag.parent !== parent || drag.key === me) return;
+        e.preventDefault(); const r = row.getBoundingClientRect(), up = e.clientY < r.top + r.height / 2;
+        clearMarks(); row.classList.add(up ? "drop-above" : "drop-below");
+      });
+      row.addEventListener("drop", (e) => {
+        if (!drag || drag.parent !== parent || drag.key === me) return;
+        e.preventDefault(); const below = row.classList.contains("drop-below"); clearMarks();
+        const sib = (kidsOf.get(parent) || []).map((x) => hexId(x.id)).filter((k) => k !== drag.key);
+        sib.splice(sib.indexOf(me) + (below ? 1 : 0), 0, drag.key);
+        const next = [...order.filter((k) => !sib.includes(k)), ...sib];
+        localStorage.setItem("hexa.ws.order", JSON.stringify(next));
+        drag = null; this.drawSide();
+      });
+      box.append(row);
+      if (kids.length) { for (const k of kids) kidBox.append(node(k, depth + 1, key)); box.append(kidBox); }
+      return box;
+    };
+    for (const n of kidsOf.get("") || []) list.append(node(n, 0, ""));
+    this.side.replaceChildren(
+      el("div", { class: "ws-switch", onclick: (e) => this.accountMenu(e.currentTarget) },
+        el("div", { class: "ws-logo", text: "H" }), el("div", { class: "ws-name", text: (ws.name || "HEXA") + " — " + (u.nick || u.name || "") }), el("span", { class: "muted", text: "⌄" })),
+      el("div", { class: "side-item", onclick: () => this.quickFind() }, el("span", { class: "ico", text: "⌕" }), el("span", { class: "lbl", text: "Search" }), el("span", { class: "cnt", text: "Ctrl+K" })),
+      el("div", { class: "side-item", onclick: () => this.go("home") }, el("span", { class: "ico", text: "⌂" }), el("span", { class: "lbl", text: "Home" })),
+      list,
+      el("div", { class: "side-foot" }, el("div", { class: "side-item", onclick: () => this.go("trash") }, el("span", { class: "ico", text: "🗑" }), el("span", { class: "lbl", text: "Trash" }))));
+  },
+  async refreshCounts() { try { await API.workspace(true); this.drawSide(); } catch {} },
+  accountMenu(anchor) {
+    const u = API.user || {};
+    Pop.menu(anchor, [
+      { label: `${u.name || ""} · ${({ admin: "صاحب السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
+      { icon: "⟳", text: "حمّل تاني", run: () => this.start() },
+      { icon: "⇤", text: "اقفل/افتح الشريط الجانبي", run: () => this.toggleSide() },
+      ...(u.role === "admin" ? [{ icon: "➕", text: "دعوة شخص جديد", sub: [["partner", "شريك"], ["employee", "موظف"], ["admin", "صاحب سيستم"]].map(([r, l]) => ({ icon: "", text: l, run: () => this.invite(r, l) })) }] : []),
+      "-",
+      { icon: "⎋", text: "اخرج", danger: true, run: () => API.logout() },
+    ], { width: 260 });
+  },
+  async invite(role, label) {
+    try {
+      const r = await API.call("POST", "/hexa/invite", { role });
+      const box = el("div", { style: { padding: "14px 16px", width: "320px" } },
+        el("div", { style: { fontWeight: 600, marginBottom: "6px" }, text: `كود تفعيل لـ ${label}` }),
+        el("div", { style: { fontSize: "26px", fontFamily: "ui-monospace, Consolas, monospace", letterSpacing: "3px", margin: "8px 0", userSelect: "all" }, text: r.code }),
+        el("div", { class: "muted", style: { fontSize: "13px", lineHeight: 1.6 }, text: "ابعته للشخص ده. يفتح أي برنامج من برامج HEXA ويختار «أول مرة»، ويكتب اسمه والكود وباسورد جديد. الكود بيشتغل مرة واحدة بس." }),
+        el("div", { style: { display: "flex", gap: "8px", marginTop: "12px" } },
+          el("button", { class: "btn-blue", text: "انسخ الكود", onclick: () => { navigator.clipboard.writeText(r.code); toast("اتنسخ"); } }),
+          el("button", { class: "btn-plain", text: "تمام", onclick: () => Pop.close() })));
+      Pop.open({ left: innerWidth / 2 - 160, top: 120, right: innerWidth / 2 + 160, bottom: 120, width: 320 }, box, { width: 320 });
+    } catch (e) { toast(e.message, true); }
+  },
+  toggleSide(close) {
+    const phone = matchMedia("(max-width: 760px)").matches;
+    this.side.classList.toggle("closed", close === true ? true : undefined);
+    document.body.classList.toggle("side-open", phone && !this.side.classList.contains("closed"));
+    if (!phone) localStorage.setItem("hexa.ws.side", this.side.classList.contains("closed") ? "0" : "1");
+  },
+  topbar(crumbs) {
+    return el("div", { class: "topbar" },
+      el("button", { class: "icon-btn", text: "☰", title: "الشريط الجانبي", onclick: () => this.toggleSide() }),
+      ...crumbs.flatMap((c, i) => [i ? el("span", { class: "crumb-sep", text: "/" }) : null, el("div", { class: "crumb", onclick: c.go || null }, c.icon ? iconEl(c.icon) : null, el("span", { dir: "auto", text: c.text }))]),
+      el("div", { class: "spacer" }),
+      el("button", { class: "top-btn", text: "⟳", title: "حمّل تاني", onclick: () => this.view?.load?.() }));
+  },
+
+  /* ---------------------------------------------------------- navigation */
+  go(kind, id) {
+    location.hash = kind === "db" ? "db=" + hexId(id) : kind === "trash" ? "trash" : "";
+    if (kind === "home") this.route();
+  },
+  route() {
+    if (matchMedia("(max-width: 760px)").matches && this.side && !this.side.classList.contains("closed")) this.toggleSide(true); // phone: picking a page closes the drawer
+    const h = location.hash.slice(1), params = new URLSearchParams(h);
+    const db = params.get("db"), p = params.get("p");
+    if (h === "trash") this.showTrash();
+    else if (db) this.showDb(db);
+    else if (!this.view || !p) this.showHome();
+    if (p && (!this.peek || hexId(this.peek.id) !== p)) this.openPage(p);
+  },
+  async showDb(id) {
+    const info = API.dbInfo(id); if (!info) return this.showHome();
+    if (this.view instanceof TableView && hexId(this.view.dbId) === hexId(info.id)) return;
+    this.current = info.id; this.drawSide();
+    const scroller = el("div", { class: "scroller" });
+    this.main.replaceChildren(this.topbar([{ icon: info.icon, text: info.title }]), scroller);
+    this.view = new TableView(info.id, scroller, this);
+    document.title = info.title + " · HEXA";
+    try { await this.view.mount(); } catch (e) { scroller.replaceChildren(el("div", { class: "loading", text: e.message })); }
+  },
+  async showHome() {
+    this.current = null; this.view = null; this.drawSide();
+    document.title = "HEXA";
+    const ws = API.ws, u = API.user || {};
+    const grid = el("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "12px", marginTop: "20px" } });
+    for (const d of ws.databases) grid.append(el("div", { class: "side-item", style: { height: "auto", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px", margin: 0, display: "block" }, onclick: () => this.go("db", d.id) },
+      el("div", { class: "home-ic" }, iconEl(d.icon, "🗂️")), el("div", { dir: "auto", style: { fontWeight: 600, color: "var(--text)", marginTop: "6px" }, text: d.title }), el("div", { class: "muted", style: { fontSize: "12px" }, text: d.count + " صفحة" })));
+    const recent = el("div", { style: { marginTop: "30px" } }, el("div", { class: "menu-label", style: { padding: "0 0 6px" }, text: "آخر حاجات اتعدلت" }));
+    this.main.replaceChildren(this.topbar([{ text: "Home" }]), el("div", { class: "scroller" }, el("div", { class: "db-head", style: { paddingBottom: "80px" } },
+      el("div", { class: "db-title", style: { marginTop: "48px" }, text: `أهلاً ${u.nick || u.name || ""} 👋` }), grid, recent)));
+    try {
+      const res = await API.find("", null);
+      for (const r of res) { const info = API.dbInfo(r.db); API.titles.set(r.id, { ...(API.titles.get(r.id) || {}), title: r.title, db: r.db });
+        recent.append(el("div", { class: "menu-item", style: { margin: 0 }, onclick: () => this.openPage(r.id) }, el("span", { class: "mi" }, iconEl(info?.icon, "📄")), el("span", { dir: "auto", style: { flex: 1 }, text: r.title || "Untitled" }), el("span", { class: "muted", style: { fontSize: "12px" }, text: (info?.title || "") + " · " + fmtDate(r.last_edited_time) }))); }
+    } catch {}
+  },
+  async showTrash() {
+    this.current = null; this.view = null; this.drawSide();
+    const q = el("input", { class: "search-in", placeholder: "Search pages in Trash", dir: "auto", style: { flex: 1 } });
+    const dbSel = el("select", { class: "search-in", style: { width: "200px" } }, el("option", { value: "", text: "All databases" }), ...API.ws.databases.map((d) => el("option", { value: hexId(d.id), text: d.title })));
+    const box = el("div", { class: "db-head" }, el("div", { class: "db-title", style: { marginTop: "48px" }, text: "🗑 Trash" }),
+      el("div", { class: "muted", text: "افتح أي صفحة ممسوحة وشوف اللي جواها، ورجّعها أو امسحها نهائي." }),
+      el("div", { style: { display: "flex", gap: "8px", marginTop: "16px" } }, q, dbSel));
+    const list = el("div", { style: { marginTop: "10px" } }, el("div", { class: "loading", style: { padding: 0 }, text: "بيحمّل…" }));
+    box.append(list);
+    this.main.replaceChildren(this.topbar([{ text: "Trash" }]), el("div", { class: "scroller" }, box));
+    let all = [];
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(), d = dbSel.value;
+      const rows = all.filter((x) => (!t || (x.title || "").toLowerCase().includes(t)) && (!d || hexId(x.db) === d));
+      list.replaceChildren();
+      if (!rows.length) list.append(el("div", { class: "muted", style: { padding: "10px 2px" }, text: all.length ? "مفيش نتايج" : "الـ Trash فاضي" }));
+      for (const x of rows) {
+        const info = API.dbInfo(x.db);
+        const row = el("div", { class: "menu-item trash-row", style: { margin: 0 }, onclick: () => this.openPage(x.id) },
+          el("span", { class: "mi" }, iconEl(x.icon || null, "📄")),
+          el("div", { style: { flex: 1, minWidth: 0 } }, el("div", { dir: "auto", text: x.title || "Untitled" }), el("div", { class: "muted", style: { fontSize: "12px" }, text: (info?.title || "") + " · " + fmtDate(x.last_edited_time, true) })),
+          el("button", { class: "icon-btn", title: "Restore", text: "↺", onclick: async (e) => { e.stopPropagation(); try { await API.update(x.id, { in_trash: false }); all = all.filter((y) => y.id !== x.id); draw(); toast("رجعت"); this.refreshCounts(); } catch (err) { toast(err.message, true); } } }),
+          el("button", { class: "icon-btn", title: "Delete from Trash", text: "🗑", onclick: async (e) => { e.stopPropagation(); if (await this.deleteForever(x)) { all = all.filter((y) => y.id !== x.id); draw(); } } }));
+        list.append(row);
+      }
+    };
+    q.addEventListener("input", draw); dbSel.addEventListener("change", draw);
+    try { const r = await API.call("POST", "/hexa/trash", {}); all = r.results; draw(); }
+    catch (e) { list.replaceChildren(el("div", { class: "muted", text: e.message })); }
+  },
+  async deleteForever(x) {
+    if (!confirm(`تمسح «${x.title || "Untitled"}» نهائي؟ مش هتقدر ترجعها تاني.`)) return false;
+    try { await API.call("POST", "/hexa/trash/delete", { id: x.id }); toast("اتمسحت نهائي"); return true; } catch (e) { toast(e.message, true); return false; }
+  },
+  async openPage(id, o = {}) {
+    if (this.peek) { const old = this.peek; this.peek = null; old.close(); }
+    const full = o.full || localStorage.getItem("hexa.ws.full") === "1";
+    const pv = new PageView(id, this, { full, onChange: (p) => { if (this.view instanceof TableView) this.view.replaceRow(p); } });
+    this.peek = pv;
+    await pv.open();
+  },
+  setPageHash(id) { const params = new URLSearchParams(location.hash.slice(1)); params.set("p", hexId(id)); history.replaceState(null, "", "#" + params.toString()); },
+  pageClosed(pv) {
+    if (this.peek === pv) { this.peek = null; const params = new URLSearchParams(location.hash.slice(1)); params.delete("p"); history.replaceState(null, "", "#" + params.toString()); }
+    localStorage.setItem("hexa.ws.full", pv.full ? "1" : "0");
+  },
+
+  /* ---------------------------------------------------------- quick find (Ctrl+K) */
+  quickFind() {
+    const input = el("input", { class: "search-in", placeholder: "دوّر في كل HEXA…", dir: "auto", style: { height: "40px", fontSize: "16px" } });
+    const list = el("div", { style: { maxHeight: "60vh", overflow: "auto" } });
+    let seq = 0, t = 0, hl = 0, items = [];
+    const draw = (res) => {
+      items = res; hl = 0; list.replaceChildren();
+      if (!res.length) list.append(el("div", { class: "menu-label", text: "مفيش نتايج" }));
+      res.forEach((r, i) => { const info = API.dbInfo(r.db);
+        list.append(el("div", { class: "menu-item" + (i === hl ? " hl" : ""), onclick: () => { Pop.close(); this.openPage(r.id); } }, el("span", { class: "mi" }, iconEl(info?.icon, "📄")), el("span", { dir: "auto", style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" }, text: r.title || "Untitled" }), el("span", { class: "muted", style: { fontSize: "12px" }, text: info?.title || "" }))); });
+    };
+    const search = async () => { const my = ++seq, res = await API.find(input.value.trim()); if (my === seq) draw(res); };
+    input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(search, 160); });
+    input.addEventListener("keydown", (e) => {
+      const rows = list.querySelectorAll(".menu-item");
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); rows[hl]?.classList.remove("hl"); hl = Math.max(0, Math.min(rows.length - 1, hl + (e.key === "ArrowDown" ? 1 : -1))); rows[hl]?.classList.add("hl"); rows[hl]?.scrollIntoView({ block: "nearest" }); }
+      if (e.key === "Enter" && items[hl]) { Pop.close(); this.openPage(items[hl].id); }
+    });
+    search();
+    Pop.open({ left: innerWidth / 2 - 310, top: 90, bottom: 90, width: 620, right: innerWidth / 2 + 310 }, el("div", {}, input, list), { width: 620 });
+  },
+};
+
+addEventListener("hashchange", () => App.route());
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || e.key === "p" || e.key === "P")) { e.preventDefault(); if (API.token) App.quickFind(); }
+  if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); App.toggleSide(); }
+});
+App.start();

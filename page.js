@@ -1,0 +1,291 @@
+/* HEXA Workspace: a page opened from a database (side peek or full page): icon, title, properties, content blocks */
+"use strict";
+
+const BLOCK_TYPES = [
+  ["paragraph", "Text", "Aa"], ["heading_1", "Heading 1", "H1"], ["heading_2", "Heading 2", "H2"], ["heading_3", "Heading 3", "H3"],
+  ["bulleted_list_item", "Bulleted list", "•"], ["numbered_list_item", "Numbered list", "1."], ["to_do", "To-do list", "☑"],
+  ["quote", "Quote", "❝"], ["callout", "Callout", "💡"], ["code", "Code", "</>"], ["divider", "Divider", "—"],
+];
+const TEXT_TYPES = new Set(BLOCK_TYPES.map((b) => b[0]).filter((t) => t !== "divider"));
+
+class PageView {
+  constructor(id, nav, opts = {}) { this.id = id; this.nav = nav; this.full = !!opts.full; this.onChange = opts.onChange; }
+
+  async open() {
+    this.back = el("div", { class: "peek-back", onclick: () => this.close() });
+    this.box = el("div", { class: "peek" + (this.full ? " full" : "") });
+    this.body = el("div", { class: "peek-body" }, el("div", { class: "loading", text: "بيحمّل…" }));
+    const top = el("div", { class: "peek-top" },
+      el("button", { class: "icon-btn", title: "اقفل", text: "»", onclick: () => this.close() }),
+      el("button", { class: "icon-btn", title: this.full ? "اعرض جنب الجدول" : "افتح صفحة كاملة", text: this.full ? "⇥" : "⤢", onclick: () => this.toggleFull() }),
+      el("div", { style: { flex: 1 } }),
+      this.saved = el("span", { class: "muted", style: { fontSize: "12px", marginRight: "8px" } }),
+      el("button", { class: "icon-btn", text: "•••", onclick: (e) => this.menu(e.currentTarget) }));
+    this.box.append(top, this.body);
+    if (!this.full) document.body.append(this.back);
+    document.body.append(this.box);
+    this.keys = (e) => { if (e.key === "Escape" && !e.defaultPrevented && !Pop.stack.length && !document.activeElement?.isContentEditable) this.close(); };
+    document.addEventListener("keydown", this.keys);
+    try {
+      this.page = await API.page(this.id);
+      const dbId = this.page.parent?.database_id;
+      this.db = dbId ? await API.schema(dbId) : null;
+      this.dbId = dbId;
+      this.nav.setPageHash(this.id);
+      this.draw();
+      this.loadBlocks();
+    } catch (e) { this.body.replaceChildren(el("div", { class: "loading", text: e.message })); }
+  }
+  close() {
+    document.removeEventListener("keydown", this.keys);
+    const box = this.box, back = this.back;
+    if (box && !box.classList.contains("out")) { box.classList.add("out"); if (back) back.style.opacity = "0"; setTimeout(() => { box.remove(); back?.remove(); }, 190); }
+    else { box?.remove(); back?.remove(); }
+    this.nav.pageClosed(this);
+  }
+  toggleFull() { this.full = !this.full; this.box.classList.toggle("full", this.full); if (this.full) this.back.remove(); else document.body.append(this.back); }
+  menu(anchor) {
+    Pop.menu(anchor, [
+      { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(this.id)); toast("اتنسخ"); } },
+      { icon: "⟳", text: "حمّل تاني", run: () => this.reload() },
+      "-",
+      { icon: "🗑", text: "امسح الصفحة", danger: true, run: async () => { try { const p = await API.update(this.id, { in_trash: true }); this.onChange && this.onChange(p); toast("اتنقلت للزبالة"); App.refreshCounts(); this.close(); } catch (e) { toast(e.message, true); } } },
+    ]);
+  }
+  async reloadSchema() { API.schemas.delete(hexId(this.dbId)); this.db = await API.schema(this.dbId); this.page = await API.page(this.id); this.drawProps(); }
+  async reload() { this.page = await API.page(this.id); this.draw(); this.loadBlocks(); }
+  flash(t) { this.saved.textContent = t; clearTimeout(this.ft); this.ft = setTimeout(() => (this.saved.textContent = ""), 1500); }
+
+  async setProp(name, val) {
+    try {
+      this.flash("بيحفظ…");
+      this.page = await API.update(this.id, { properties: { [name]: val } });
+      await API.resolveTitles(relIds(this.page.properties[name]));
+      this.onChange && this.onChange(this.page);
+      this.drawProps(); this.flash("اتحفظ");
+    } catch (e) { toast(e.message, true); this.flash(""); }
+  }
+
+  draw() {
+    const p = this.page, props = this.db?.properties || {};
+    const titleName = Object.keys(props).find((n) => props[n].type === "title") || Object.keys(p.properties || {}).find((n) => p.properties[n]?.type === "title") || "title";
+    const page = el("div", { class: "page" + (p.in_trash ? " in-trash" : "") });
+    if (p.in_trash) this.body.parentElement?.querySelector(".trash-banner")?.remove();
+    if (p.in_trash) this.box.insertBefore(el("div", { class: "trash-banner" }, el("span", { text: "الصفحة دي في الـ Trash." }),
+      el("button", { text: "Restore page", onclick: async () => { try { this.page = await API.update(this.id, { in_trash: false }); this.onChange && this.onChange(this.page); App.refreshCounts(); toast("رجعت"); this.box.querySelector(".trash-banner")?.remove(); this.draw(); this.loadBlocks(); } catch (e) { toast(e.message, true); } } }),
+      el("button", { text: "Delete from Trash", onclick: async () => { if (await App.deleteForever({ id: this.id, title: plainText(p.properties[titleName]?.title) })) { this.close(); if (location.hash === "#trash" || location.hash.startsWith("#trash")) App.showTrash(); } } })), this.body);
+    if (p.icon) page.append(el("div", { class: "page-icon", onclick: (e) => this.pickIcon(e.currentTarget) }, iconEl(p.icon)));
+    else page.append(el("div", { class: "page-add-icon" }, el("button", { class: "top-btn", text: "☺ Add icon", onclick: (e) => this.pickIcon(e.currentTarget) })));
+    const title = el("div", { class: "page-title", contenteditable: "true", dir: "auto", "data-ph": "Untitled", spellcheck: "false" });
+    title.textContent = plainText(p.properties[titleName]?.title);
+    const saveTitle = () => { const t = title.textContent; if (t !== plainText(this.page.properties[titleName]?.title)) this.setProp(titleName, { title: richText(t) }); };
+    title.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); title.blur(); this.focusFirstBlock(); } });
+    title.addEventListener("blur", saveTitle);
+    page.append(title);
+    this.pinEl = el("div", { class: "pinned" });
+    this.propsEl = el("div", { class: "props" });
+    page.append(this.pinEl, this.propsEl, el("div", { class: "page-sep" }));
+    this.blocksEl = el("div", { class: "blocks" }, el("div", { class: "muted", text: "…" }));
+    page.append(this.blocksEl);
+    this.body.replaceChildren(page);
+    this.drawProps();
+    const ids = Object.values(p.properties).flatMap(relIds);
+    if (ids.length) API.resolveTitles(ids).then(() => this.drawProps());
+  }
+  drawProps() {
+    const props = this.db?.properties || {}, p = this.page;
+    // Notion's page layout of this database: pinned properties, order, "hide if empty"
+    const lay = Views.of(this.dbId)?.layout?.main || [];
+    const pinned = lay.find((x) => x.type === "title")?.pinnedProperties || [];
+    const listed = lay.find((x) => x.type === "properties")?.properties || [];
+    const hideEmpty = new Set(listed.filter((x) => x.visibility === "hide_if_empty").map((x) => x.property));
+    const names = Object.keys(props);
+    const custom = Views.of(this.dbId)?.order;
+    let order = [...pinned, ...listed.map((x) => x.property).filter((n) => !pinned.includes(n)), ...names.filter((n) => !pinned.includes(n) && !listed.some((x) => x.property === n))];
+    if (custom?.length) order = [...custom.filter((n) => names.includes(n)), ...order.filter((n) => !custom.includes(n))];
+    this.order = order;
+    const isEmpty = (v) => !v || valueNodes(v, null).length === 0;
+    const makeVal = (n, sp) => {
+      const v = p.properties[n], ro = READONLY.has(sp.type);
+      const nodes = valueNodes(v, sp, (id) => this.nav.openPage(id));
+      const val = el("div", { class: "prop-val" + (ro ? "" : " edit") }, el("div", { class: "cell" + (nodes.length ? "" : " empty") }, ...(nodes.length ? nodes : [ro ? "" : "Empty"])));
+      const txt = copyText(v);
+      if (txt) val.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(txt); toast("اتنسخ"); } }));
+      if (!ro) val.addEventListener("click", (e) => { if (e.target.closest(".rel, a, .copy-btn")) return; openEditor(val, this.page, n, sp, (x) => this.setProp(n, x), (id) => this.nav.openPage(id)); });
+      return val;
+    };
+    const nameEl = (n, sp) => el("div", { class: "prop-name", onclick: (e) => propertyMenu(e.currentTarget, { dbId: this.dbId, name: n, sp, after: () => this.reloadSchema() }) }, el("span", { class: "pico", text: PICO[sp.type] || "•" }), el("span", { class: "pname", dir: "auto", text: n }));
+    // pinned properties: a row under the title, like Notion
+    this.pinEl.replaceChildren();
+    const pins = pinned.filter((n) => props[n] && props[n].type !== "title");
+    for (const n of pins) this.pinEl.append(el("div", { class: "pin" }, nameEl(n, props[n]), makeVal(n, props[n])));
+    this.pinEl.style.display = pins.length ? "" : "none";
+    this.propsEl.replaceChildren();
+    if (pins.length) this.propsEl.append(el("div", { class: "props-label", text: "Properties" }));
+    for (const n of order) {
+      const sp = props[n]; if (!sp || sp.type === "title" || pins.includes(n)) continue;
+      const v = p.properties[n];
+      if (hideEmpty.has(n) && isEmpty(v)) continue;
+      const val = makeVal(n, sp);
+      const row = el("div", { class: "prop", "data-name": n, draggable: "true" }, nameEl(n, sp), val);
+      // drag a property to put it where you want (saved for everyone, like Notion)
+      row.addEventListener("dragstart", (e) => { if (e.target.closest(".prop-val")) { e.preventDefault(); return; } e.dataTransfer.setData("text/hexa-prop", n); row.classList.add("dragging"); });
+      row.addEventListener("dragend", () => row.classList.remove("dragging"));
+      row.addEventListener("dragover", (e) => { if ([...e.dataTransfer.types].includes("text/hexa-prop")) { e.preventDefault(); const r = row.getBoundingClientRect(); row.classList.toggle("drop-above", e.clientY < r.top + r.height / 2); row.classList.toggle("drop-below", e.clientY >= r.top + r.height / 2); } });
+      row.addEventListener("dragleave", () => row.classList.remove("drop-above", "drop-below"));
+      row.addEventListener("drop", (e) => {
+        const from = e.dataTransfer.getData("text/hexa-prop"); if (!from || from === n) return;
+        e.preventDefault(); const below = row.classList.contains("drop-below"); row.classList.remove("drop-above", "drop-below");
+        const o = this.order.filter((x) => x !== from); o.splice(o.indexOf(n) + (below ? 1 : 0), 0, from);
+        const v = Views.of(this.dbId); if (v) v.order = o; else Views.data[hexId(this.dbId)] = { order: o };
+        this.drawProps();
+        API.call("POST", "/hexa/layout/set", { database: this.dbId, order: o }).catch((err) => toast(err.message, true));
+      });
+      this.propsEl.append(row);
+    }
+  }
+  pickIcon(anchor) {
+    emojiPicker(anchor, async (icon) => {
+      try { this.page = await API.update(this.id, { icon }); this.onChange && this.onChange(this.page); this.draw(); this.loadBlocks(); } catch (e) { toast(e.message, true); }
+    });
+  }
+
+  /* ---------------------------------------------------------- content blocks */
+  async loadBlocks() {
+    const tree = async (id, depth) => {
+      const list = await API.blocks(id);
+      await Promise.all(list.filter((b) => b.has_children && depth < 8 && b.type !== "child_page" && b.type !== "child_database").map(async (b) => { b.children = await tree(b.id, depth + 1); }));
+      return list;
+    };
+    try { this.blocks = await tree(this.id, 0); } catch (e) { this.blocks = []; toast(e.message, true); }
+    const ids = []; const scan = (l) => l.forEach((b) => { (b[b.type]?.rich_text || []).forEach((x) => { const m = x.mention; if (m?.page) ids.push(m.page.id); }); scan(b.children || []); });
+    scan(this.blocks);
+    this.drawBlocks();
+  }
+  ctx() {
+    return { openPage: (id) => this.nav.openPage(id), drawInto: (box, list) => this.drawInto(box, list, null),
+      headings: () => { const out = []; const scan = (l) => l.forEach((b) => { if (/^heading_/.test(b.type)) out.push(b); scan(b.children || []); }); scan(this.blocks); return out; } };
+  }
+  drawInto(box, list, parentId) {
+    let num = 0;
+    for (const b of list) {
+      num = b.type === "numbered_list_item" ? num + 1 : 0;
+      b._parent = parentId; b._list = list;
+      box.append(this.blockEl(b, num));
+    }
+  }
+  drawBlocks() {
+    this.blocksEl.replaceChildren();
+    this.drawInto(this.blocksEl, this.blocks, null);
+    this.blocksEl.append(el("div", { class: "add-block", text: this.blocks.length ? "" : "اكتب أي حاجة، أو / للأوامر…", style: { minHeight: "60px" }, onclick: () => this.addBlock(this.blocks[this.blocks.length - 1]?.id, "paragraph", "", true) }));
+  }
+  blockEl(b, num) {
+    const row = el("div", { class: "blk " + b.type + (b.type === "to_do" && b.to_do?.checked ? " done" : ""), "data-id": b.id });
+    row.append(el("div", { class: "handle" },
+      el("button", { title: "زوّد تحت", text: "+", onclick: () => this.addBlock(b.id, "paragraph", "", true) }),
+      el("button", { title: "اختيارات", text: "⋮⋮", onclick: (e) => this.blockMenu(e.currentTarget, b) })));
+    const d = b[b.type] || {};
+    if (d.color && d.color !== "default") Object.assign(row.style, colorStyle(d.color));
+    if (b.type === "divider") { row.append(el("hr")); return row; }
+    if (VIEW_ONLY.has(b.type)) { row.append(el("div", { class: "bview" }, viewBlock(b, this.ctx()))); return row; }
+    const toggle = b.type === "toggle" || (/^heading_/.test(b.type) && d.is_toggleable);
+    const kids = b.children?.length || toggle ? el("div", { class: "bkids" }) : null;
+    if (kids && b.children) this.drawInto(kids, b.children, b.id);
+    if (toggle) {
+      const openK = "hexa.ws.tg." + b.id; let open = localStorage.getItem(openK) === "1";
+      const arrow = el("span", { class: "tg" + (open ? " open" : ""), text: "▶", onclick: () => { open = !open; localStorage.setItem(openK, open ? "1" : "0"); arrow.classList.toggle("open", open); kids.style.display = open ? "" : "none"; } });
+      row.append(arrow);
+      kids.style.display = open ? "" : "none";
+      if (!b.children?.length) kids.append(el("div", { class: "muted", style: { padding: "3px 2px", fontSize: "14px" }, text: "Empty toggle" }));
+    }
+    if (b.type === "bulleted_list_item") row.append(el("span", { class: "bullet", text: "•" }));
+    if (b.type === "numbered_list_item") row.append(el("span", { class: "numb", text: num + "." }));
+    if (b.type === "to_do") row.append(el("span", { class: "cb" + (b.to_do?.checked ? " on" : ""), style: { marginTop: "3px" }, onclick: () => this.saveBlock(b, { checked: !b.to_do?.checked }) }));
+    if (b.type === "callout") { row.append(el("span", { class: "cico" }, iconEl(b.callout?.icon, "💡"))); if (!d.color || d.color === "default") row.style.background = "rgb(241,241,239)"; }
+    if (b.type === "code" && d.language) row.append(el("span", { class: "clang", text: d.language }));
+    const txt = el("div", { class: "txt", contenteditable: "true", dir: "auto", spellcheck: "false", "data-ph": b.type.startsWith("heading") ? BLOCK_TYPES.find((x) => x[0] === b.type)[1] : "اكتب، أو / للأوامر" });
+    txt.append(...richNodes(d.rich_text, (id) => this.nav.openPage(id)));
+    let timer = 0;
+    const cur = () => domToRich(txt);
+    txt.addEventListener("input", () => {
+      clearTimeout(timer); timer = setTimeout(() => this.saveBlock(b, { rich_text: cur() }), 700);
+      if (txt.textContent === "/") this.slashMenu(txt, b);
+    });
+    txt.addEventListener("blur", () => { clearTimeout(timer); if (JSON.stringify(cur().map((x) => x.plain_text)) !== JSON.stringify((b[b.type]?.rich_text || []).map((x) => x.plain_text ?? x.text?.content))) this.saveBlock(b, { rich_text: cur() }); });
+    txt.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey && b.type !== "code") {
+        e.preventDefault();
+        const cont = ["bulleted_list_item", "numbered_list_item", "to_do"].includes(b.type) && txt.textContent ? b.type : "paragraph";
+        if (!txt.textContent && cont === "paragraph" && b.type !== "paragraph") return this.changeType(b, "paragraph");
+        this.addBlock(b.id, cont, "", true);
+      }
+      if (e.key === "Backspace" && !txt.textContent) { e.preventDefault(); if (b.type !== "paragraph") this.changeType(b, "paragraph"); else this.removeBlock(b, true); }
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { const sib = this.sibling(b, e.key === "ArrowUp" ? -1 : 1); if (sib && caretAtEdge(txt, e.key === "ArrowUp")) { e.preventDefault(); focusEnd(sib); } }
+    });
+    row.append(txt);
+    if (!kids) return row;
+    const wrap = el("div", { class: "bwrap" }, row, kids);
+    return wrap;
+  }
+  sibling(b, d) { const l = b._list || this.blocks, i = l.findIndex((x) => x.id === b.id), s = l[i + d]; return s ? this.blocksEl.querySelector(`[data-id="${s.id}"] .txt`) : null; }
+  findBlock(id) { let f = null; const scan = (l) => l.some((b) => (b.id === id ? (f = b) : scan(b.children || []))); scan(this.blocks); return f; }
+  focusFirstBlock() { const t = this.blocksEl.querySelector(".txt"); if (t) focusEnd(t); else this.addBlock(null, "paragraph", "", true); }
+  async saveBlock(b, data) {
+    const next = { ...(b[b.type] || {}), ...data };
+    b[b.type] = next;
+    try { this.flash("بيحفظ…"); const r = await API.updateBlock(b.id, { [b.type]: next }); Object.assign(b, r); this.flash("اتحفظ"); if ("checked" in data) this.drawBlocks(); }
+    catch (e) { toast(e.message, true); }
+  }
+  async changeType(b, type) {
+    const data = type === "divider" ? {} : { rich_text: b[b.type]?.rich_text || [], ...(type === "to_do" ? { checked: false } : {}), ...(type === "callout" ? { icon: { type: "emoji", emoji: "💡" } } : {}) };
+    try { const r = await API.updateBlock(b.id, { [type]: data }); const l = b._list || this.blocks, i = l.findIndex((x) => x.id === b.id); r.children = b.children; l[i] = r; this.drawBlocks(); const t = this.blocksEl.querySelector(`[data-id="${r.id}"] .txt`); if (t) focusEnd(t); }
+    catch (e) { toast(e.message, true); }
+  }
+  async addBlock(afterId, type, text, focus) {
+    const data = type === "divider" ? {} : { rich_text: richText(text), ...(type === "to_do" ? { checked: false } : {}) };
+    try {
+      const ref = afterId ? this.findBlock(afterId) : null, l = ref?._list || this.blocks;
+      const r = await API.appendBlocks(ref?._parent || this.id, [{ object: "block", type, [type]: data }], afterId || undefined);
+      const nb = r.results[0], i = afterId ? l.findIndex((x) => x.id === afterId) : l.length - 1;
+      l.splice(i + 1, 0, nb); this.drawBlocks();
+      if (focus) { const t = this.blocksEl.querySelector(`[data-id="${nb.id}"] .txt`); if (t) t.focus(); }
+    } catch (e) { toast(e.message, true); }
+  }
+  async removeBlock(b, focusPrev) {
+    const prev = this.sibling(b, -1);
+    try { await API.deleteBlock(b.id); const l = b._list || this.blocks, i = l.findIndex((x) => x.id === b.id); if (i >= 0) l.splice(i, 1); this.drawBlocks(); if (focusPrev && prev) { const t = this.blocksEl.querySelector(`[data-id="${prev.closest(".blk").dataset.id}"] .txt`); if (t) focusEnd(t); } }
+    catch (e) { toast(e.message, true); }
+  }
+  blockMenu(anchor, b) {
+    Pop.menu(anchor, [
+      { label: "حوّله لـ" },
+      ...BLOCK_TYPES.map(([t, l, i]) => ({ icon: i, text: l, run: () => this.changeType(b, t) })),
+      "-",
+      { icon: "🗑", text: "امسح", danger: true, run: () => this.removeBlock(b) },
+    ]);
+  }
+  slashMenu(txt, b) {
+    Pop.menu(txt, [{ label: "بلوكات" }, ...BLOCK_TYPES.map(([t, l, i]) => ({ icon: i, text: l, run: () => { txt.textContent = ""; b[b.type] = { ...(b[b.type] || {}), rich_text: [] }; this.changeType(b, t); } }))], { width: 240 });
+  }
+}
+
+function focusEnd(n) { n.focus(); const r = document.createRange(); r.selectNodeContents(n); r.collapse(false); const s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+function caretAtEdge(n, top) {
+  const s = getSelection(); if (!s.rangeCount) return true;
+  const r = s.getRangeAt(0).getBoundingClientRect(), b = n.getBoundingClientRect();
+  if (!r.height) return true;
+  return top ? r.top - b.top < 8 : b.bottom - r.bottom < 8;
+}
+
+/* the plain text of a value, for the copy button (text, url, email, phone, text formulas, numbers) */
+function copyText(v) {
+  if (!v) return "";
+  switch (v.type) {
+    case "rich_text": return plainText(v.rich_text);
+    case "url": return v.url || ""; case "email": return v.email || ""; case "phone_number": return v.phone_number || "";
+    case "number": return v.number == null ? "" : String(v.number);
+    case "rollup": return (v.rollup?.array || []).map((x) => plainText(x?.rich_text || x?.title) || x?.formula?.string || "").filter(Boolean).join(", ");
+    case "formula": return v.formula?.type === "string" ? v.formula.string || "" : v.formula?.type === "number" && v.formula.number != null ? String(v.formula.number) : "";
+  }
+  return "";
+}
