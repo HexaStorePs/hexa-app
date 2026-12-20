@@ -28,8 +28,8 @@ const App = {
     go.onclick = submit;
     for (const i of [name, code, pw]) i.addEventListener("keydown", (e) => { if (e.key === "Enter") submit(); });
     this.root.replaceChildren(el("div", { class: "login" },
-      el("div", { class: "ws-logo", style: { width: "48px", height: "48px", fontSize: "22px", margin: "0 auto 16px", borderRadius: "10px" }, text: "H" }),
-      el("h1", { text: "HEXA" }), el("p", { text: "ادخل بحساب HEXA SERVER" }),
+      el("img", { class: "ws-logo img", src: "icons/logo.png", alt: "", style: { width: "64px", height: "64px", margin: "0 auto 14px", display: "block" } }),
+      el("h1", { text: "Hexa System" }), el("p", { text: "ادخل باسمك وباسوردك" }),
       el("div", { class: "tabs" }, el("button", { class: first ? "" : "on", text: "دخول", onclick: () => this.loginScreen(false) }), el("button", { class: first ? "on" : "", text: "أول مرة", onclick: () => this.loginScreen(true) })),
       name, first ? code : null, pw, go, err));
     name.focus();
@@ -106,7 +106,7 @@ const App = {
     for (const n of kidsOf.get("") || []) list.append(node(n, 0, ""));
     this.side.replaceChildren(
       el("div", { class: "ws-switch", onclick: (e) => this.accountMenu(e.currentTarget) },
-        el("div", { class: "ws-logo", text: "H" }), el("div", { class: "ws-name", text: (ws.name || "HEXA") + " — " + (u.nick || u.name || "") }), el("span", { class: "muted", text: "⌄" })),
+        el("img", { class: "ws-logo img", src: "icons/logo.png", alt: "" }), el("div", { class: "ws-name", text: "Hexa System — " + (u.nick || u.name || "") }), el("span", { class: "muted", text: "⌄" })),
       el("div", { class: "side-item", onclick: () => this.quickFind() }, el("span", { class: "ico", text: "⌕" }), el("span", { class: "lbl", text: "Search" }), el("span", { class: "cnt", text: "Ctrl+K" })),
       el("div", { class: "side-item", onclick: () => this.go("home") }, el("span", { class: "ico", text: "⌂" }), el("span", { class: "lbl", text: "Home" })),
       list,
@@ -172,12 +172,12 @@ const App = {
     const scroller = el("div", { class: "scroller" });
     this.main.replaceChildren(this.topbar([{ icon: info.icon, text: info.title }]), scroller);
     this.view = new TableView(info.id, scroller, this);
-    document.title = info.title + " · HEXA";
+    document.title = info.title + " · Hexa System";
     try { await this.view.mount(); } catch (e) { scroller.replaceChildren(el("div", { class: "loading", text: e.message })); }
   },
   async showHome() {
     this.current = null; this.view = null; this.drawSide();
-    document.title = "HEXA";
+    document.title = "Hexa System";
     const ws = API.ws, u = API.user || {};
     const grid = el("div", { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "12px", marginTop: "20px" } });
     for (const d of ws.databases) grid.append(el("div", { class: "side-item", style: { height: "auto", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px", margin: 0, display: "block" }, onclick: () => this.go("db", d.id) },

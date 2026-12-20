@@ -451,3 +451,4 @@ input[type=checkbox]:checked, .chk.on { animation: hx-check .22s var(--ease); }
 .crumb { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .crumb span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px) { .topbar .crumb { max-width: 46vw; } .topbar .crumb-sep, .topbar .crumb:not(:last-of-type) { display: none; } }
+.ws-logo.img { background: none; border-radius: 50%; object-fit: cover; padding: 0; }
