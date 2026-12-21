@@ -49,6 +49,10 @@ class PageView {
     Pop.menu(anchor, [
       { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(this.id)); toast("اتنسخ"); } },
       { icon: "⟳", text: "حمّل تاني", run: () => this.reload() },
+      { icon: "🕘", text: "سجل التعديلات", run: () => this.history(anchor) },
+      ...(this.dbId ? [{ icon: "⧉", text: "اعمل نسخة من الصفحة", run: async () => { try { const p = await API.create(this.dbId, copyProps(this.page), this.page.icon ? { icon: this.page.icon } : {}); App.view?.rows?.push(p); App.view?.drawBody?.(); toast("اتعملت نسخة"); this.nav.openPage(p.id, this.dbId); } catch (e) { toast(e.message, true); } } }] : []),
+      Favs.has(this.id) ? { icon: "☆", text: "شيل من المفضلة", run: () => { Favs.toggle({ id: this.id }); App.drawSide(); toast("اتشالت من المفضلة"); } }
+        : { icon: "⭐", text: "ضيف للمفضلة", run: () => { Favs.toggle({ id: this.id, title: API.titles.get(this.page.id)?.title || "", icon: this.page.icon }); App.drawSide(); toast("اتضافت للمفضلة"); } },
       ...(Invoice.isOrders(this.dbId) ? [{ icon: "🧾", text: "فاتورة للزبون (PDF)", run: () => Invoice.open(this.page) }] : []),
       "-",
       { icon: "🗑", text: "امسح الصفحة", danger: true, run: async () => { try { const p = await API.update(this.id, { in_trash: true }); this.onChange && this.onChange(p); toast("اتنقلت للزبالة"); App.refreshCounts(); this.close(); } catch (e) { toast(e.message, true); } } },
@@ -86,7 +90,9 @@ class PageView {
     page.append(title);
     this.pinEl = el("div", { class: "pinned" });
     this.propsEl = el("div", { class: "props" });
-    page.append(this.pinEl, this.propsEl, el("div", { class: "page-sep" }));
+    this.commentsEl = el("div", { class: "comments" });
+    page.append(this.pinEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
+    this.loadComments();
     this.blocksEl = el("div", { class: "blocks" }, el("div", { class: "muted", text: "…" }));
     page.append(this.blocksEl);
     this.body.replaceChildren(page);
@@ -150,6 +156,46 @@ class PageView {
     emojiPicker(anchor, async (icon) => {
       try { this.page = await API.update(this.id, { icon }); this.onChange && this.onChange(this.page); this.draw(); this.loadBlocks(); } catch (e) { toast(e.message, true); }
     });
+  }
+
+  /* ---------------------------------------------------------- page history: who changed what, when */
+  async history(anchor) {
+    let rows = [];
+    try { rows = (await API.call("GET", "/hexa/log?limit=200&page=" + hexId(this.id))).rows || []; } catch (e) { return toast(e.message, true); }
+    const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+    const ids = []; for (const r of rows) for (const c of Object.values(r.detail?.changes || {})) for (const v of [c.from, c.to]) String(v || "").split(/,\s*/).forEach((x) => UUID.test(x.trim()) && ids.push(x.trim()));
+    if (ids.length) { try { await API.resolveTitles(ids); } catch {} }
+    const nice = (v) => { const t = String(v ?? "").trim(); if (!t) return "فاضي"; return t.split(/,\s*/).map((x) => UUID.test(x) ? (API.titles.get(x)?.title || API.titles.get(x.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"))?.title || "صفحة") : x).join("، "); };
+    const when = (t) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    const list = el("div", { class: "hist" });
+    if (!rows.length) list.append(el("div", { class: "menu-label", text: "مفيش تعديلات متسجلة على الصفحة دي لسه (السجل بدأ من يوم ما اشتغل السيستم الجديد)." }));
+    for (const r of rows) {
+      const ch = Object.entries(r.detail?.changes || {});
+      list.append(el("div", { class: "hist-i" },
+        el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { text: r.action }), el("span", { class: "muted", text: when(r.at) })),
+        ...ch.map(([k, c]) => el("div", { class: "hist-c", dir: "auto" }, el("span", { class: "muted", text: k + ": " }), el("s", { text: nice(c.from) }), " → ", el("b", { text: nice(c.to) }))),
+        r.detail?.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + r.detail.text }) : null));
+    }
+    Pop.open(anchor, el("div", {}, el("div", { class: "menu-label", text: "🕘 سجل التعديلات" }), list), { width: 380 });
+  }
+
+  /* ---------------------------------------------------------- comments (under the properties, like Notion) */
+  async loadComments() {
+    const box = this.commentsEl; if (!box) return;
+    let list = [];
+    try { list = (await API.call("GET", "/hexa/comments?page=" + hexId(this.id))).comments || []; } catch { return; }
+    const ago = (t) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const item = (c) => el("div", { class: "cm" },
+      c.avatar ? el("img", { class: "cm-av", src: c.avatar }) : el("div", { class: "cm-av", text: (c.nick || c.name || "?").slice(0, 1).toUpperCase() }),
+      el("div", { class: "cm-body" },
+        el("div", { class: "cm-head" }, el("b", { text: c.nick || c.name }), el("span", { class: "muted", text: ago(c.at) }),
+          c.mine ? el("button", { class: "icon-btn cm-del", title: "امسح التعليق", text: "✕", onclick: async () => { try { await API.call("POST", "/hexa/comments", { delete: c.id }); this.loadComments(); } catch (e) { toast(e.message, true); } } }) : null),
+        el("div", { class: "cm-text", dir: "auto", text: c.text })));
+    const input = el("div", { class: "cm-in", contentEditable: "true", "data-ph": "ضيف تعليق…", dir: "auto" });
+    const send = async () => { const text = input.innerText.trim(); if (!text) return; input.textContent = ""; try { await API.call("POST", "/hexa/comments", { page: hexId(this.id), text }); this.loadComments(); } catch (e) { toast(e.message, true); input.textContent = text; } };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+    box.replaceChildren(...list.map(item), el("div", { class: "cm cm-new" }, el("div", { class: "cm-av", text: (API.user?.nick || API.user?.name || "?").slice(0, 1).toUpperCase() }), input,
+      el("button", { class: "icon-btn", title: "ابعت", text: "↑", onclick: send })));
   }
 
   /* ---------------------------------------------------------- content blocks */

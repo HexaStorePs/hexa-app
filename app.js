@@ -61,7 +61,16 @@ const App = {
   },
   drawSide() {
     const ws = API.ws, u = API.user || {};
-    const list = el("div", { class: "side-scroll" }, el("div", { class: "side-head", text: "Workspace" }));
+    const list = el("div", { class: "side-scroll" });
+    const favs = Favs.all();
+    if (favs.length) { // Notion's "Favorites" section, above the workspace
+      list.append(el("div", { class: "side-head", text: "Favorites" }));
+      for (const f of favs) list.append(el("div", { class: "side-item" + (this.peek && hexId(this.peek.id) === hexId(f.id) ? " active" : ""), title: f.title, style: { paddingLeft: "8px" },
+        onclick: () => (f.db ? this.go("db", f.id) : this.openPage(f.id, { full: true })) },
+        el("span", { class: "side-arrow" }), el("span", { class: "ico" }, iconEl(f.icon, f.db ? "🗂️" : "📄")), el("span", { class: "lbl", dir: "auto", text: f.title || "Untitled" }),
+        el("span", { class: "fav-x", title: "شيل من المفضلة", text: "✕", onclick: (e) => { e.stopPropagation(); Favs.toggle(f); this.drawSide(); } })));
+    }
+    list.append(el("div", { class: "side-head", text: "Workspace" }));
     // the order you dragged things into (saved in this browser), like Notion's sidebar
     const order = JSON.parse(localStorage.getItem("hexa.ws.order") || "[]");
     const rank = (n) => { const i = order.indexOf(hexId(n.id)); return i < 0 ? 1e6 : i; };

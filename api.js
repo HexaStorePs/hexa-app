@@ -78,9 +78,21 @@ const API = {
     return out;
   },
   async page(id) { const p = await this.call("GET", `/v1/pages/${id}`); this.remember(p); return p; },
-  async update(id, body) { const p = await this.call("PATCH", `/v1/pages/${id}`, body); this.remember(p); return p; },
-  async create(dbId, properties = {}) { const p = await this.call("POST", "/v1/pages", { parent: { database_id: dbId }, properties }); this.remember(p); return p; },
+  async update(id, body, o = {}) {
+    const before = this.last.get(hexId(id));
+    const p = await this.call("PATCH", `/v1/pages/${id}`, body); this.remember(p);
+    // Ctrl+Z: remember what each changed property was before (not for an undo itself)
+    if (!o.undo && before && body.properties) {
+      const old = {}; for (const k of Object.keys(body.properties)) if (before.properties?.[k]) old[k] = before.properties[k];
+      if (Object.keys(old).length) Undo.push({ id: p.id, properties: old, title: this.titles.get(p.id)?.title || "" });
+    }
+    if (!o.undo && before && "in_trash" in body && body.in_trash) Undo.push({ id: p.id, in_trash: false, title: this.titles.get(p.id)?.title || "" });
+    return p;
+  },
+  last: new Map(),
+  async create(dbId, properties = {}, extra = {}) { const p = await this.call("POST", "/v1/pages", { parent: { database_id: dbId }, properties, ...extra }); this.remember(p); return p; },
   remember(p) {
+    if (p?.id) { this.last.set(hexId(p.id), p); if (this.last.size > 20000) this.last.delete(this.last.keys().next().value); }
     const t = Object.values(p.properties || {}).find((x) => x.type === "title");
     this.titles.set(p.id, { title: plainText(t?.title), icon: p.icon, db: p.parent?.database_id });
   },
@@ -143,3 +155,48 @@ function fmtNum(n) { if (n == null || n === "") return ""; const x = Number(n); 
 const PICO = { title: "Aa", rich_text: "≡", number: "#", select: "⌄", multi_select: "☰", status: "◌", date: "▦", checkbox: "☑", url: "🔗", email: "@", phone_number: "☏",
   relation: "↗", rollup: "⊕", formula: "Σ", created_time: "◷", last_edited_time: "◷", created_by: "◉", last_edited_by: "◉", unique_id: "№", people: "◉", files: "⎘" };
 const READONLY = new Set(["formula", "rollup", "created_time", "last_edited_time", "created_by", "last_edited_by", "unique_id"]);
+
+
+/* default templates, copied from Notion's ("New page" in Masters, Wage): a new page starts with these */
+const Templates = {
+  list: {
+    "masters (ps)": { icon: { type: "emoji", emoji: "👨" }, properties: { pkey: { select: { name: "⏳ لسه" } }, "✅ Done": { checkbox: false } } },
+    "wage": { icon: { type: "emoji", emoji: "💸" }, properties: {} },
+  },
+  of(dbId) { return this.list[(API.dbInfo(dbId)?.title || "").trim().toLowerCase()] || null; },
+};
+
+/* Favorites (per person, kept on this device), like Notion's */
+const Favs = {
+  key() { return "hexa.ws.favs." + (API.user?.name || ""); },
+  all() { try { return JSON.parse(localStorage.getItem(this.key()) || "[]"); } catch { return []; } },
+  has(id) { return this.all().some((f) => hexId(f.id) === hexId(id)); },
+  toggle(f) { const a = this.all(), i = a.findIndex((x) => hexId(x.id) === hexId(f.id)); if (i >= 0) a.splice(i, 1); else a.push(f); localStorage.setItem(this.key(), JSON.stringify(a)); },
+};
+
+/* Ctrl+Z / Ctrl+Shift+Z for page edits, like Notion (this session) */
+const WRITABLE = new Set(["title", "rich_text", "number", "select", "status", "multi_select", "date", "checkbox", "url", "email", "phone_number", "relation", "people", "files"]);
+const Undo = {
+  stack: [], redo: [],
+  push(x) { this.stack.push(x); if (this.stack.length > 100) this.stack.shift(); this.redo = []; },
+  clean(props) { const out = {}; for (const [k, v] of Object.entries(props || {})) if (WRITABLE.has(v?.type)) out[k] = { [v.type]: v[v.type] }; return out; },
+  async step(back) {
+    const from = back ? this.stack : this.redo, to = back ? this.redo : this.stack;
+    const x = from.pop(); if (!x) return toast(back ? "مفيش حاجة ترجعها" : "مفيش حاجة تعيدها");
+    try {
+      const cur = API.last.get(hexId(x.id));
+      const body = x.properties ? { properties: this.clean(x.properties) } : { in_trash: x.in_trash };
+      const p = await API.update(x.id, body, { undo: true });
+      to.push(x.properties ? { id: x.id, title: x.title, properties: cur ? Object.fromEntries(Object.keys(x.properties).map((k) => [k, cur.properties?.[k]]).filter((e) => e[1])) : {} } : { id: x.id, title: x.title, in_trash: !x.in_trash });
+      App.view?.replaceRow ? (x.in_trash === false ? App.view.load?.() : App.view.replaceRow(p)) : null;
+      if (App.peek && hexId(App.peek.id) === hexId(x.id)) App.peek.reload?.();
+      toast((back ? "اترجع: " : "اتعاد: ") + (x.title || "الصفحة"));
+      if ("in_trash" in body) App.refreshCounts?.();
+    } catch (e) { from.push(x); toast(e.message, true); }
+  },
+};
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z" && e.key.toLowerCase() !== "y") return;
+  const a = document.activeElement; if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; // typing: the browser's own undo
+  e.preventDefault(); Undo.step(!(e.shiftKey || e.key.toLowerCase() === "y"));
+});

@@ -354,7 +354,9 @@ class TableView {
         if (sp.type === "multi_select") props[f.prop] = { multi_select: [{ name: f.value }] };
         if (sp.type === "checkbox") props[f.prop] = { checkbox: f.value === true || f.value === "true" };
       }
-      const p = await API.create(this.dbId, props);
+      const tpl = Templates.of(this.dbId);
+      for (const [k, v] of Object.entries(tpl?.properties || {})) if (!(k in props) && this.props[k]) props[k] = v;
+      const p = await API.create(this.dbId, props, tpl?.icon ? { icon: tpl.icon } : {});
       this.rows.push(p); this.drawBody();
       this.nav.openPage(p.id, this.dbId);
     } catch (e) { toast(e.message, true); }
@@ -378,17 +380,7 @@ class TableView {
     ]);
   }
   async duplicate(r) {
-    const props = {};
-    for (const [n, v] of Object.entries(r.properties)) {
-      if (READONLY.has(v.type)) continue;
-      if (v.type === "title") props[n] = { title: richText(plainText(v.title) + " (نسخة)") };
-      else if (v.type === "rich_text") props[n] = { rich_text: richText(plainText(v.rich_text)) };
-      else if (v.type === "relation") props[n] = { relation: v.relation.map((x) => ({ id: x.id })) };
-      else if (v.type === "select" || v.type === "status") props[n] = { [v.type]: v[v.type] ? { name: v[v.type].name } : null };
-      else if (v.type === "multi_select") props[n] = { multi_select: v.multi_select.map((o) => ({ name: o.name })) };
-      else if (v.type === "date") props[n] = { date: v.date ? { start: v.date.start } : null };
-      else props[n] = { [v.type]: v[v.type] };
-    }
+    const props = copyProps(r);
     try { const p = await API.create(this.dbId, props); this.rows.push(p); this.drawBody(); toast("اتعملت نسخة"); } catch (e) { toast(e.message, true); }
   }
   async trash(r) {
@@ -508,4 +500,20 @@ function inlineDb(b, ctx) {
     try { await tv.mount(); } catch (e) { host.replaceChildren(el("div", { class: "muted", text: e.message })); }
   })();
   return host;
+}
+
+/* a page's values as a new page would take them ("Duplicate") */
+function copyProps(r) {
+    const props = {};
+    for (const [n, v] of Object.entries(r.properties)) {
+    if (READONLY.has(v.type)) continue;
+    if (v.type === "title") props[n] = { title: richText(plainText(v.title) + " (نسخة)") };
+    else if (v.type === "rich_text") props[n] = { rich_text: richText(plainText(v.rich_text)) };
+    else if (v.type === "relation") props[n] = { relation: v.relation.map((x) => ({ id: x.id })) };
+    else if (v.type === "select" || v.type === "status") props[n] = { [v.type]: v[v.type] ? { name: v[v.type].name } : null };
+    else if (v.type === "multi_select") props[n] = { multi_select: v.multi_select.map((o) => ({ name: o.name })) };
+    else if (v.type === "date") props[n] = { date: v.date ? { start: v.date.start, end: v.date.end || null } : null };
+    else props[n] = { [v.type]: v[v.type] };
+  }
+  return props;
 }
