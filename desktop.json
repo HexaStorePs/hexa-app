@@ -1,6 +1,6 @@
 {
- "version": "1.7",
- "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.7/HEXA.exe",
- "sha256": "949b9c7ef14cfaf9e31851aa64dc0b5257ba718f051e8d011ebdd28d42f36862",
- "notes": "رقم النسخة وزرار التحديث بقوا ثابتين فوق جنب زرار السجل، والشريط اللي تحت اتشال"
+ "version": "1.8",
+ "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.8/HEXA.exe",
+ "sha256": "f883ecdd4f15d8e39bc9ed99f6cd4ec770509c9910a41baf1bd6da4e985066c2",
+ "notes": "مربع تحديد جنب كل صف (مسح ونسخ لكذا صف مرة واحدة)، علامة سحب لترتيب الصفوف، و+ لصف جديد تحت"
 }
