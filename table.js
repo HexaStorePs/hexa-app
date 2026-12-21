@@ -375,6 +375,7 @@ class TableView {
       { icon: "⤢", text: "افتح", run: () => this.nav.openPage(r.id, this.dbId) },
       { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(r.id)); toast("اتنسخ"); } },
       { icon: "❐", text: "اعمل نسخة", run: () => this.duplicate(r) },
+      ...(Invoice.isOrders(this.dbId) ? [{ icon: "🧾", text: "فاتورة للزبون (PDF)", run: () => Invoice.open(r) }] : []),
       "-",
       { icon: "🗑", text: "امسح", danger: true, run: () => this.trash(r) },
     ]);
