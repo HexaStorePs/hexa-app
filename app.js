@@ -127,6 +127,7 @@ const App = {
       { label: `${u.name || ""} · ${({ admin: "صاحب السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
       { icon: "⟳", text: "حمّل تاني", run: () => this.start() },
       { icon: "⇤", text: "اقفل/افتح الشريط الجانبي", run: () => this.toggleSide() },
+      { icon: Theme.get() === "dark" ? "☀" : "☾", text: Theme.get() === "dark" ? "الوضع الفاتح" : "الوضع الغامق (Dark mode)", run: () => this.flipTheme() },
       ...(u.role === "admin" ? [{ icon: "➕", text: "دعوة شخص جديد", sub: [["partner", "شريك"], ["employee", "موظف"], ["admin", "صاحب سيستم"]].map(([r, l]) => ({ icon: "", text: l, run: () => this.invite(r, l) })) }] : []),
       "-",
       { icon: "⎋", text: "اخرج", danger: true, run: () => API.logout() },
@@ -145,6 +146,7 @@ const App = {
       Pop.open({ left: innerWidth / 2 - 160, top: 120, right: innerWidth / 2 + 160, bottom: 120, width: 320 }, box, { width: 320 });
     } catch (e) { toast(e.message, true); }
   },
+  flipTheme() { Theme.toggle(); document.querySelectorAll(".theme-btn").forEach((b) => (b.textContent = Theme.get() === "dark" ? "☀" : "☾")); },
   toggleSide(close) {
     const phone = matchMedia("(max-width: 760px)").matches;
     this.side.classList.toggle("closed", close === true ? true : undefined);
@@ -156,6 +158,7 @@ const App = {
       el("button", { class: "icon-btn", text: "☰", title: "الشريط الجانبي", onclick: () => this.toggleSide() }),
       ...crumbs.flatMap((c, i) => [i ? el("span", { class: "crumb-sep", text: "/" }) : null, el("div", { class: "crumb", onclick: c.go || null }, c.icon ? iconEl(c.icon) : null, el("span", { dir: "auto", text: c.text }))]),
       el("div", { class: "spacer" }),
+      el("button", { class: "top-btn theme-btn", text: Theme.get() === "dark" ? "☀" : "☾", title: "الوضع الغامق / الفاتح", onclick: () => this.flipTheme() }),
       el("button", { class: "top-btn", text: "⟳", title: "حمّل تاني", onclick: () => this.view?.load?.() }));
   },
 
@@ -251,11 +254,25 @@ const App = {
     const input = el("input", { class: "search-in", placeholder: "دوّر في كل HEXA…", dir: "auto", style: { height: "40px", fontSize: "16px" } });
     const list = el("div", { style: { maxHeight: "60vh", overflow: "auto" } });
     let seq = 0, t = 0, hl = 0, items = [];
+    // like Notion: results under the name of the table they live in, the table you are in first
+    const here = hexId(new URLSearchParams(location.hash.slice(1)).get("db") || "");
     const draw = (res) => {
-      items = res; hl = 0; list.replaceChildren();
+      const groups = new Map();
+      for (const r of res) { const k = hexId(API.dbInfo(r.db)?.id || r.db || ""); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      const keys = [...groups.keys()].sort((a, b) => (b === here) - (a === here));
+      items = keys.flatMap((k) => groups.get(k)); hl = 0; list.replaceChildren();
       if (!res.length) list.append(el("div", { class: "menu-label", text: "مفيش نتايج" }));
-      res.forEach((r, i) => { const info = API.dbInfo(r.db);
-        list.append(el("div", { class: "menu-item" + (i === hl ? " hl" : ""), onclick: () => { Pop.close(); this.openPage(r.id); } }, el("span", { class: "mi" }, iconEl(info?.icon, "📄")), el("span", { dir: "auto", style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" }, text: r.title || "Untitled" }), el("span", { class: "muted", style: { fontSize: "12px" }, text: info?.title || "" }))); });
+      let i = 0;
+      for (const k of keys) {
+        const info = API.dbInfo(k), rows = groups.get(k);
+        list.append(el("div", { class: "qf-head" }, iconEl(info?.icon, "🗂️"), el("span", { dir: "auto", text: (info?.title || "صفحات") + (k === here ? " · هنا" : "") }), el("span", { class: "qf-n", text: String(rows.length) })));
+        for (const r of rows) {
+          const idx = i++;
+          list.append(el("div", { class: "menu-item qf-item" + (idx === hl ? " hl" : ""), onclick: () => { Pop.close(); this.openPage(r.id); } },
+            el("span", { class: "mi" }, iconEl(r.icon || info?.icon, "📄")),
+            el("div", { class: "qf-txt" }, el("div", { dir: "auto", class: "qf-t", text: r.title || "Untitled" }), el("div", { class: "qf-p", dir: "auto", text: info?.title || "" }))));
+        }
+      }
     };
     const search = async () => { const my = ++seq, res = await API.find(input.value.trim()); if (my === seq) draw(res); };
     input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(search, 160); });
@@ -270,6 +287,9 @@ const App = {
 };
 
 addEventListener("hashchange", () => App.route());
+// if anything pushes the whole frame sideways (an editor opening at the edge, focus...), put it back at once
+addEventListener("scroll", () => { if (scrollX) scrollTo(0, scrollY); }, { passive: true });
+document.addEventListener("scroll", (e) => { const x = e.target; if (x && (x.id === "app" || x.classList?.contains("main")) && x.scrollLeft) x.scrollLeft = 0; }, { capture: true, passive: true });
 document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || e.key === "p" || e.key === "P")) { e.preventDefault(); if (API.token) App.quickFind(); }
   if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); App.toggleSide(); }

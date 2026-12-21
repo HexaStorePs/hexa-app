@@ -16,6 +16,28 @@ const OPS = {
 };
 const NOVALUE = new Set(["is_empty", "is_not_empty"]);
 
+/* everything a cell shows, as text, so the table search finds it */
+function searchText(v) {
+  if (!v) return "";
+  const x = v[v.type];
+  switch (v.type) {
+    case "title": case "rich_text": return plainText(x);
+    case "number": return x == null ? "" : String(x);
+    case "select": case "status": return x?.name || "";
+    case "multi_select": return (x || []).map((o) => o.name).join(" ");
+    case "date": return x ? [x.start, x.end, fmtDate(x.start)].filter(Boolean).join(" ") : "";
+    case "checkbox": return "";
+    case "url": case "email": case "phone_number": return x || "";
+    case "relation": return (x || []).map((o) => API.titles.get(o.id)?.title || "").join(" ");
+    case "people": case "created_by": case "last_edited_by": return Array.isArray(x) ? x.map((u) => u.name || "").join(" ") : (x?.name || "");
+    case "unique_id": return x ? (x.prefix ? x.prefix + "-" : "") + x.number : "";
+    case "formula": return x ? String(x.string ?? x.number ?? (x.date?.start || "") ?? "") : "";
+    case "rollup": return x ? (x.type === "array" ? (x.array || []).map(searchText).join(" ") : String(x.number ?? x.date?.start ?? "")) : "";
+    case "files": return (x || []).map((f) => f.name || "").join(" ");
+  }
+  return "";
+}
+
 class TableView {
   constructor(dbId, host, nav, opts = {}) {
     this.dbId = dbId; this.host = host; this.nav = nav; this.opts = opts; // opts.view = one fixed Notion view, opts.inline = shown inside a page
@@ -216,7 +238,9 @@ class TableView {
   }
   visibleRows() {
     if (!this.q) return this.rows;
-    return this.rows.filter((r) => Object.values(r.properties).some((v) => (v.type === "title" || v.type === "rich_text") && plainText(v[v.type]).toLowerCase().includes(this.q)));
+    // like Notion: the search looks in every column, the names of linked pages and the computed ones included
+    const words = this.q.split(/\s+/).filter(Boolean);
+    return this.rows.filter((r) => { const all = Object.values(r.properties).map(searchText).join(" \u0001 ").toLowerCase(); return words.every((w) => all.includes(w)); });
   }
   drawBody() {
     if (this.view?.type === "board" && this.view.groupBy?.property && this.props[this.view.groupBy.property]) return this.drawBoard();

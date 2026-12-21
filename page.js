@@ -158,6 +158,8 @@ class PageView {
       return list;
     };
     try { this.blocks = await tree(this.id, 0); } catch (e) { this.blocks = []; toast(e.message, true); }
+    // a page that is mostly tables (Mahmoud, Elgabor...): use the whole width, each table across the page (Notion "Full width")
+    if (this.blocks.some((b) => b.type === "child_database")) this.box?.querySelector(".page")?.classList.add("full-width");
     const ids = []; const scan = (l) => l.forEach((b) => { (b[b.type]?.rich_text || []).forEach((x) => { const m = x.mention; if (m?.page) ids.push(m.page.id); }); scan(b.children || []); });
     scan(this.blocks);
     this.drawBlocks();

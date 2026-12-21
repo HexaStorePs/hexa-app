@@ -4,6 +4,13 @@
 const DEV = location.protocol === "http:" && /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const SERVER = DEV ? location.origin + "/hx" : "https://lzakruhbmrugzrcgtwhl.supabase.co/functions/v1/hexa-server";
 const TOKEN_KEY = "hexa.ws.token", USER_KEY = "hexa.ws.user";
+// dark mode: chosen once per device, put on before anything is drawn
+const Theme = {
+  get() { return localStorage.getItem("hexa.ws.theme") || "light"; },
+  apply() { document.documentElement.classList.toggle("dark", this.get() === "dark"); document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.get() === "dark" ? "#191919" : "#ffffff"); },
+  toggle() { localStorage.setItem("hexa.ws.theme", this.get() === "dark" ? "light" : "dark"); this.apply(); },
+};
+Theme.apply();
 
 /* what was shown last time, kept on this device (IndexedDB): pages open at once and fresh data replaces it a moment later (like Notion) */
 const Saved = {
