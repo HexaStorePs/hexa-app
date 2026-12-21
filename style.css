@@ -585,3 +585,7 @@ html.still *, html.still *::before, html.still *::after { animation: none !impor
 .hist-h .muted { margin-left: auto; font-size: 11px; }
 .hist-c { font-size: 13px; margin-top: 3px; word-break: break-word; }
 .hist-c s { color: var(--text3); }
+/* locked page */
+.lock-banner { display: flex; align-items: center; gap: 10px; justify-content: space-between; background: var(--bg2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin-bottom: 10px; font-size: 13px; color: var(--text2); }
+.page.locked .prop-val, .page.locked .page-icon, .page.locked .page-add-icon, .page.locked .blocks, .page.locked .pinned .prop-val { pointer-events: none; }
+.page.locked .prop-val .rel, .page.locked .prop-val a { pointer-events: auto; }

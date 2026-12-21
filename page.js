@@ -50,6 +50,7 @@ class PageView {
       { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(this.id)); toast("اتنسخ"); } },
       { icon: "⟳", text: "حمّل تاني", run: () => this.reload() },
       { icon: "🕘", text: "سجل التعديلات", run: () => this.history(anchor) },
+      this.locked ? { icon: "🔓", text: "افتح قفل الصفحة", run: () => this.setLock(false) } : { icon: "🔒", text: "اقفل الصفحة", run: () => this.setLock(true) },
       ...(this.dbId ? [{ icon: "⧉", text: "اعمل نسخة من الصفحة", run: async () => { try { const p = await API.create(this.dbId, copyProps(this.page), this.page.icon ? { icon: this.page.icon } : {}); App.view?.rows?.push(p); App.view?.drawBody?.(); toast("اتعملت نسخة"); this.nav.openPage(p.id, this.dbId); } catch (e) { toast(e.message, true); } } }] : []),
       Favs.has(this.id) ? { icon: "☆", text: "شيل من المفضلة", run: () => { Favs.toggle({ id: this.id }); App.drawSide(); toast("اتشالت من المفضلة"); } }
         : { icon: "⭐", text: "ضيف للمفضلة", run: () => { Favs.toggle({ id: this.id, title: API.titles.get(this.page.id)?.title || "", icon: this.page.icon }); App.drawSide(); toast("اتضافت للمفضلة"); } },
@@ -93,6 +94,7 @@ class PageView {
     this.commentsEl = el("div", { class: "comments" });
     page.append(this.pinEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
     this.loadComments();
+    this.loadLock(page);
     this.blocksEl = el("div", { class: "blocks" }, el("div", { class: "muted", text: "…" }));
     page.append(this.blocksEl);
     this.body.replaceChildren(page);
@@ -156,6 +158,23 @@ class PageView {
     emojiPicker(anchor, async (icon) => {
       try { this.page = await API.update(this.id, { icon }); this.onChange && this.onChange(this.page); this.draw(); this.loadBlocks(); } catch (e) { toast(e.message, true); }
     });
+  }
+
+  /* ---------------------------------------------------------- lock page (Notion's): nobody edits it by mistake until it's unlocked */
+  async loadLock(page) {
+    try { const r = await API.call("GET", "/hexa/lock?page=" + hexId(this.id)); this.locked = r.locked; this.lockBy = r.by; } catch { this.locked = false; }
+    this.showLock(page || this.box?.querySelector(".page"));
+  }
+  showLock(page) {
+    if (!page) return;
+    page.classList.toggle("locked", !!this.locked);
+    page.querySelectorAll(".page-title").forEach((t) => { t.contentEditable = this.locked ? "false" : "true"; });
+    page.querySelector(".lock-banner")?.remove();
+    if (this.locked) page.prepend(el("div", { class: "lock-banner" }, el("span", { text: "🔒 الصفحة مقفولة" + (this.lockBy ? " (قفلها " + this.lockBy + ")" : "") + " — مفيش تعديل لحد ما تتفتح." }),
+      el("button", { class: "top-btn", text: "افتح القفل", onclick: () => this.setLock(false) })));
+  }
+  async setLock(on) {
+    try { const r = await API.call("POST", "/hexa/lock", { page: hexId(this.id), locked: on }); this.locked = r.locked; this.lockBy = r.by; this.showLock(this.box?.querySelector(".page")); toast(on ? "الصفحة اتقفلت" : "القفل اتفتح"); } catch (e) { toast(e.message, true); }
   }
 
   /* ---------------------------------------------------------- page history: who changed what, when */
