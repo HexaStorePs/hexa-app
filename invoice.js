@@ -62,7 +62,7 @@ td:last-child { font-weight: 600; word-break: break-word; }
 </style></head><body><div class="inv">
 ${d.returned ? `<div class="stamp">مرتجع</div>` : ""}
 <div class="top"><img src="${esc(logo)}" alt=""><div><h1>HEXA STORE</h1><small>فاتورة</small></div>
-<div class="no">رقم: <b dir="ltr">${esc(d.no)}</b><br>التاريخ: <b dir="ltr">${esc(new Date(d.date).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo" }))}</b></div></div>
+<div class="no">الرقم المرجعي: <b dir="ltr">${esc(d.no)}</b><br>التاريخ: <b dir="ltr">${esc(new Date(d.date).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo" }))}</b></div></div>
 <div class="who">العميل<b>${esc(d.customer || "—")}</b></div>
 <table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td dir="auto">${esc(v)}</td></tr>`).join("")}</table>
 <div class="total"><span>الإجمالي</span><b>${esc(money(d.price))}</b></div>
@@ -74,10 +74,10 @@ ${d.returned ? `<div class="stamp">مرتجع</div>` : ""}
   async open(page) {
     let d;
     try { d = await this.data(page); } catch (e) { return toast(e.message, true); }
-    const opts = { account: false, note: localStorage.getItem("hexa.ws.invNote") || "" };
+    const opts = { account: true, note: localStorage.getItem("hexa.ws.invNote") || "" };
     const frame = el("iframe", { class: "inv-frame" });
     const draw = () => { frame.srcdoc = this.html(d, opts); };
-    const acc = el("label", { class: "inv-opt" }, el("input", { type: "checkbox", onchange: (e) => { opts.account = e.target.checked; draw(); } }), el("span", { text: "اكتب إيميل الأكونت في الفاتورة" }));
+    const acc = el("label", { class: "inv-opt" }, el("input", { type: "checkbox", checked: true, onchange: (e) => { opts.account = e.target.checked; draw(); } }), el("span", { text: "اكتب إيميل الأكونت في الفاتورة" }));
     const note = el("input", { class: "inv-note", placeholder: "سطر تحت الفاتورة (رقم واتساب، صفحة الفيسبوك…)", value: opts.note, dir: "auto",
       oninput: (e) => { opts.note = e.target.value; localStorage.setItem("hexa.ws.invNote", opts.note); draw(); } });
     const back = el("div", { class: "fx-back", onclick: () => close() });
