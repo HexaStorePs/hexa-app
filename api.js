@@ -89,7 +89,7 @@ const API = {
       for (const id of need.slice(i, i + 400)) this.titles.set(id, j.titles[id] || { title: "", missing: true });
     }
   },
-  async find(q, database) { return (await this.call("POST", "/hexa/find", { q, database, limit: 30 })).results; },
+  async find(q, database) { return (await this.call("POST", "/hexa/find", { q, database, limit: 50 })).results; },
   async blocks(id) {
     const out = []; let cursor = null;
     do { const j = await this.call("GET", `/v1/blocks/${id}/children?page_size=100${cursor ? "&start_cursor=" + cursor : ""}`); out.push(...j.results); cursor = j.has_more ? j.next_cursor : null; } while (cursor);

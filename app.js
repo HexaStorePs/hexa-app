@@ -256,7 +256,14 @@ const App = {
     let seq = 0, t = 0, hl = 0, items = [];
     // like Notion: results under the name of the table they live in, the table you are in first
     const here = hexId(new URLSearchParams(location.hash.slice(1)).get("db") || "");
-    const draw = (res) => {
+    const draw = (all) => {
+      // one result per account: a name that is in several tables shows once, as the account itself
+      // (Masters, then All Childs, then the table you are in); the other rows with the same name are left out
+      const MAIN = ["masters (ps)", "all childs"];
+      const rank = (r) => { const t = (API.dbInfo(r.db)?.title || "").toLowerCase(); const i = MAIN.indexOf(t); return i >= 0 ? i : hexId(API.dbInfo(r.db)?.id || r.db || "") === here ? 2 : 3; };
+      const best = new Map();
+      for (const r of all) { const k = (r.title || "").trim().toLowerCase() || r.id; const b = best.get(k); if (!b || rank(r) < rank(b)) best.set(k, r); }
+      const res = all.filter((r) => best.get((r.title || "").trim().toLowerCase() || r.id) === r);
       const groups = new Map();
       for (const r of res) { const k = hexId(API.dbInfo(r.db)?.id || r.db || ""); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
       const keys = [...groups.keys()].sort((a, b) => (b === here) - (a === here));
