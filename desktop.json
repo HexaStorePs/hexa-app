@@ -1,6 +1,6 @@
 {
- "version": "1.5",
- "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.5/HEXA.exe",
- "sha256": "b404061b616b6376dac09856af17c801ba547cebf2cf0dadc0ee8ffc40133174",
- "notes": "سجل التعديلات: زرار لكل جدول وصفحة، بحث، مايتمسحش أبداً؛ New فوق وتحت؛ الشريك يشوف تعديلات الكل"
+ "version": "1.6",
+ "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.6/HEXA.exe",
+ "sha256": "fd26b8456909cc2fa26cbc4a1ad690b6fce085ea08cc8a1a1fbfeee38823bae3",
+ "notes": "سجل التعديلات: تعديلات نفس الصفحة بتظهر في كارت واحد"
 }
