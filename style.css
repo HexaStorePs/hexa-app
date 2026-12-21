@@ -619,3 +619,14 @@ img.avatar { object-fit: cover; }
 .tab-add:hover { background: var(--hover); color: var(--text); }
 @media (max-width: 760px) { .tabbar { display: none; } }
 .update-bar.desk { background: #0f7b3e; }
+/* the log page */
+.log-page { max-width: 820px; padding-bottom: 80px; }
+.log-bar { display: flex; gap: 8px; position: sticky; top: 0; background: var(--bg); padding: 6px 0 10px; z-index: 2; }
+.log-bar .log-q { flex: 1; margin: 0; width: auto; height: 34px; font-size: 14px; }
+.log-bar .log-who { width: 160px; height: 34px; }
+.log-list { max-height: none; padding: 0; }
+.log-day { font-size: 12px; font-weight: 600; color: var(--text3); padding: 16px 0 4px; border-bottom: 1px solid var(--line); }
+.hist-where { display: flex; gap: 6px; align-items: center; margin-top: 3px; cursor: pointer; font-size: 13px; }
+.hist-where:hover .hist-p { text-decoration: underline; }
+.hist-p { font-weight: 600; }
+.log-more { margin: 14px auto 0; display: block; }

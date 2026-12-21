@@ -129,7 +129,9 @@ const App = {
       el("div", { class: "side-item", onclick: () => this.quickFind() }, el("span", { class: "ico", text: "⌕" }), el("span", { class: "lbl", text: "Search" }), el("span", { class: "cnt", text: "Ctrl+K" })),
       el("div", { class: "side-item", onclick: () => this.go("home") }, el("span", { class: "ico", text: "⌂" }), el("span", { class: "lbl", text: "Home" })),
       list,
-      el("div", { class: "side-foot" }, el("div", { class: "side-item", onclick: () => this.go("trash") }, el("span", { class: "ico", text: "🗑" }), el("span", { class: "lbl", text: "Trash" }))));
+      el("div", { class: "side-foot" },
+        el("div", { class: "side-item" + (location.hash === "#log" ? " active" : ""), "data-href": "log", onclick: () => { location.hash = "log"; } }, el("span", { class: "ico", text: "🕘" }), el("span", { class: "lbl", text: "سجل التعديلات" })),
+        el("div", { class: "side-item", "data-href": "trash", onclick: () => this.go("trash") }, el("span", { class: "ico", text: "🗑" }), el("span", { class: "lbl", text: "Trash" }))));
   },
   async refreshCounts() { try { await API.workspace(true); this.drawSide(); } catch {} },
   accountMenu(anchor) {
@@ -185,6 +187,7 @@ const App = {
     const h = location.hash.slice(1), params = new URLSearchParams(h);
     const db = params.get("db"), p = params.get("p");
     if (h === "trash") this.showTrash();
+    else if (h === "log") this.showLog();
     else if (db) this.showDb(db);
     else if (!this.view || !p) this.showHome();
     if (p && (!this.peek || hexId(this.peek.id) !== p)) this.openPage(p);
@@ -216,6 +219,40 @@ const App = {
       for (const r of res) { const info = API.dbInfo(r.db); API.titles.set(r.id, { ...(API.titles.get(r.id) || {}), title: r.title, db: r.db });
         recent.append(el("div", { class: "menu-item", style: { margin: 0 }, onclick: () => this.openPage(r.id) }, el("span", { class: "mi" }, iconEl(info?.icon, "📄")), el("span", { dir: "auto", style: { flex: 1 }, text: r.title || "Untitled" }), el("span", { class: "muted", style: { fontSize: "12px" }, text: (info?.title || "") + " · " + fmtDate(r.last_edited_time) }))); }
     } catch {}
+  },
+  /* the whole log: everything anyone did, kept forever; search by account, person, or any word */
+  async showLog() {
+    this.current = null; this.view = null; this.drawSide();
+    document.title = "سجل التعديلات · Hexa System";
+    const search = el("input", { class: "search-in log-q", placeholder: "دوّر: إيميل أكونت، اسم شخص، أي كلمة…", dir: "auto" });
+    const who = el("select", { class: "fsel log-who" }, el("option", { value: "", text: "كل الناس" }));
+    const list = el("div", { class: "hist log-list" }), more = el("button", { class: "btn-plain log-more", text: "هات أقدم", style: { display: "none" } });
+    let before = "", seq = 0, names = null;
+    const load = async (reset) => {
+      const my = ++seq; if (reset) { before = ""; list.replaceChildren(el("div", { class: "loading", text: "بيحمّل…" })); }
+      let j; try { j = await API.call("GET", `/hexa/log?limit=100&q=${encodeURIComponent(search.value.trim())}&name=${encodeURIComponent(who.value)}&before=${encodeURIComponent(before)}`); } catch (e) { if (my === seq) list.replaceChildren(el("div", { class: "loading", text: e.message })); return; }
+      if (my !== seq) return;
+      if (!names) { names = j.names || []; for (const n of names) who.append(el("option", { value: n, text: n })); }
+      const rows = j.rows || []; await LogView.resolve(rows); if (my !== seq) return;
+      if (reset) list.replaceChildren();
+      if (reset && !rows.length) list.append(el("div", { class: "menu-label", text: "مفيش حاجة بالكلام ده." }));
+      let day = list.lastElementChild?.dataset?.day || "";
+      for (const r of rows) {
+        const d = new Date(r.at).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+        if (d !== day) { day = d; list.append(el("div", { class: "log-day", "data-day": d, text: d })); }
+        const it = LogView.item(r, { page: true }); it.dataset.day = d; list.append(it);
+      }
+      if (rows.length) before = rows[rows.length - 1].at;
+      more.style.display = j.more ? "" : "none";
+    };
+    let t = 0; search.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => load(true), 300); });
+    who.addEventListener("change", () => load(true)); more.onclick = () => load(false);
+    const box = el("div", { class: "db-head log-page" },
+      el("div", { class: "db-title", style: { marginTop: "48px" }, text: "🕘 سجل التعديلات" }),
+      el("div", { class: "muted", style: { margin: "4px 0 14px" }, text: "كل حاجة اتعملت في السيستم متسجلة هنا للأبد، ومحدش يقدر يمسحها." }),
+      el("div", { class: "log-bar" }, search, who), list, more);
+    this.main.replaceChildren(this.topbar([{ text: "سجل التعديلات" }]), el("div", { class: "scroller" }, box));
+    load(true); search.focus();
   },
   async showTrash() {
     this.current = null; this.view = null; this.drawSide();
@@ -338,6 +375,7 @@ const Tabs = {
     const q = new URLSearchParams(hash), p = q.get("p"), db = q.get("db");
     if (p) { const t = API.titles.get(p) || [...API.titles.entries()].find(([k]) => hexId(k) === p)?.[1]; if (t) return { text: t.title || "Untitled", icon: t.icon }; }
     if (hash === "trash") return { text: "Trash", icon: { type: "emoji", emoji: "🗑" } };
+    if (hash === "log") return { text: "سجل التعديلات", icon: { type: "emoji", emoji: "🕘" } };
     if (db) { const d = API.dbInfo(db); if (d) return { text: d.title, icon: d.icon }; }
     return p ? { text: "…" } : { text: "Home", icon: { type: "emoji", emoji: "🏠" } };
   },

@@ -182,38 +182,10 @@ class PageView {
   async history(anchor) {
     let rows = [];
     try { rows = (await API.call("GET", "/hexa/log?limit=200&page=" + hexId(this.id))).rows || []; } catch (e) { return toast(e.message, true); }
-    const UUID = /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
-    const ids = []; for (const r of rows) for (const c of Object.values(r.detail?.changes || {})) for (const v of [c.from, c.to]) String(v || "").split(/,\s*/).forEach((x) => UUID.test(x.trim()) && ids.push(x.trim()));
-    if (ids.length) { try { await API.resolveTitles(ids); } catch {} }
-    const nice = (v) => { const t = String(v ?? "").trim(); if (!t) return "فاضي"; return t.split(/,\s*/).map((x) => UUID.test(x) ? (API.titles.get(x)?.title || API.titles.get(x.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"))?.title || "صفحة") : x).join("، "); };
-    const when = (t) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    await LogView.resolve(rows);
     const list = el("div", { class: "hist" });
     if (!rows.length) list.append(el("div", { class: "menu-label", text: "مفيش تعديلات متسجلة على الصفحة دي لسه (السجل بدأ من يوم ما اشتغل السيستم الجديد)." }));
-    // each change as a plain sentence: «ضاف X في خانة Orders» / «شال X من خانة Orders» / «غيّر خانة Price من 900 لـ 950»
-    const parts = (v) => String(v ?? "").split(/,\s*/).map((x) => x.trim()).filter(Boolean);
-    const q = (t) => el("b", { class: "hist-v", dir: "auto", text: t });
-    const sentence = (k, c) => {
-      const from = parts(c.from), to = parts(c.to);
-      const isList = [...from, ...to].some((x) => UUID.test(x));
-      const field = el("span", { class: "hist-k", dir: "auto", text: k });
-      if (isList) {
-        const added = to.filter((x) => !from.includes(x)), gone = from.filter((x) => !to.includes(x)), out = [];
-        if (added.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ ضاف" }), q(nice(added.join(","))), " في خانة ", field.cloneNode(true)));
-        if (gone.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ شال" }), q(nice(gone.join(","))), " من خانة ", field.cloneNode(true)));
-        return out;
-      }
-      if (!from.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ كتب" }), q(nice(c.to)), " في خانة ", field)];
-      if (!to.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ مسح" }), q(nice(c.from)), " من خانة ", field)];
-      return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag", text: "✎ غيّر" }), "خانة ", field, " من ", el("s", { dir: "auto", text: nice(c.from) }), " لـ ", q(nice(c.to)))];
-    };
-    const what = { "إضافة": "عمل الصفحة", "تعديل": "عدّل", "حذف": "مسح الصفحة", "استرجاع": "رجّع الصفحة من الزبالة", "تعليق": "كتب تعليق", "قفل الصفحة": "قفل الصفحة", "فتح القفل": "فتح قفل الصفحة" };
-    for (const r of rows) {
-      const ch = Object.entries(r.detail?.changes || {});
-      list.append(el("div", { class: "hist-i" },
-        el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { class: "muted", text: what[r.action] || r.action }), el("span", { class: "muted hist-t", text: when(r.at) })),
-        ...ch.flatMap(([k, c]) => sentence(k, c)),
-        r.detail?.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + r.detail.text }) : null));
-    }
+    for (const r of rows) list.append(LogView.item(r));
     Pop.open(anchor, el("div", {}, el("div", { class: "menu-label", text: "🕘 سجل التعديلات" }), list), { width: 380 });
   }
 
@@ -377,3 +349,49 @@ function copyText(v) {
   }
   return "";
 }
+
+
+/* ---------------------------------------------------------- how one line of the log reads (page history + the log page) */
+const LogView = {
+  UUID: /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i,
+  det(r) { if (typeof r.detail === "string") { try { r.detail = JSON.parse(r.detail); } catch { r.detail = {}; } } return r.detail || {}; },
+  async resolve(rows) {
+    const ids = [];
+    for (const r of rows) { const d = this.det(r); if (d.id) ids.push(d.id); for (const c of Object.values(d.changes || {})) for (const v of [c.from, c.to]) String(v || "").split(/,\s*/).forEach((x) => this.UUID.test(x.trim()) && ids.push(x.trim())); }
+    if (ids.length) { try { await API.resolveTitles(ids); } catch {} }
+  },
+  title(id) { return API.titles.get(id)?.title || API.titles.get(String(id).replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5"))?.title || ""; },
+  nice(v) { const t = String(v ?? "").trim(); if (!t) return "فاضي"; return t.split(/,\s*/).map((x) => this.UUID.test(x) ? (this.title(x) || "صفحة") : x).join("، "); },
+  when(t) { return new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }); },
+  WHAT: { "إضافة": "عمل صفحة", "تعديل": "عدّل", "حذف": "مسح صفحة", "استرجاع": "رجّع صفحة من الزبالة", "تعليق": "كتب تعليق", "مسح تعليق": "مسح تعليق", "قفل الصفحة": "قفل صفحة", "فتح القفل": "فتح قفل صفحة", "دخول": "دخل السيستم", "خروج": "خرج من السيستم", "مستخدمين": "المستخدمين" },
+  // each change as a plain sentence: «ضاف X في خانة Orders» / «شال X من خانة Orders» / «غيّر خانة Price من 900 لـ 950»
+  sentence(k, c) {
+    const parts = (v) => String(v ?? "").split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+    const q = (t) => el("b", { class: "hist-v", dir: "auto", text: t });
+    const from = parts(c.from), to = parts(c.to), isList = [...from, ...to].some((x) => this.UUID.test(x));
+    const field = el("span", { class: "hist-k", dir: "auto", text: k });
+    if (isList) {
+      const added = to.filter((x) => !from.includes(x)), gone = from.filter((x) => !to.includes(x)), out = [];
+      if (added.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ ضاف" }), q(this.nice(added.join(","))), " في خانة ", field.cloneNode(true)));
+      if (gone.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ شال" }), q(this.nice(gone.join(","))), " من خانة ", field.cloneNode(true)));
+      return out;
+    }
+    if (!from.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ كتب" }), q(this.nice(c.to)), " في خانة ", field)];
+    if (!to.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ مسح" }), q(this.nice(c.from)), " من خانة ", field)];
+    return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag", text: "✎ غيّر" }), "خانة ", field, " من ", el("s", { dir: "auto", text: this.nice(c.from) }), " لـ ", q(this.nice(c.to)))];
+  },
+  // o.page: show which page (and table) it was, clickable
+  item(r, o = {}) {
+    const d = this.det(r), ch = Object.entries(d.changes || {});
+    const pageName = d.title || (d.id ? this.title(d.id) : "");
+    const where = o.page && (pageName || d.table) ? el("div", { class: "hist-where", "data-href": d.id ? "p=" + hexId(d.id) : null, onclick: d.id ? () => App.openPage(d.id) : null },
+      d.table ? el("span", { class: "hist-k", dir: "auto", text: d.table }) : null, pageName ? el("span", { class: "hist-p", dir: "auto", text: pageName }) : null) : null;
+    return el("div", { class: "hist-i" },
+      el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { class: "muted", text: this.WHAT[r.action] || r.action }), el("span", { class: "muted hist-t", text: this.when(r.at) })),
+      where,
+      ...ch.flatMap(([k, c]) => this.sentence(k, c)),
+      d.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + d.text + (d.by && d.by !== r.name ? " (بتاع " + d.by + ")" : "") }) : null,
+      !ch.length && d.do ? el("div", { class: "hist-c muted", dir: "auto", text: d.do }) : null,
+      d.note ? el("div", { class: "hist-c muted", dir: "auto", text: "📝 " + d.note }) : null);
+  },
+};

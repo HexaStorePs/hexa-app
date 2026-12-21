@@ -172,7 +172,7 @@ class TableView {
     const sBtn = el("button", { class: "tool" + (this.st.sorts.length ? " on" : ""), text: "Sort", onclick: (e) => this.sortMenu(e.currentTarget) });
     const qBtn = el("button", { class: "tool", text: "⌕", title: "دوّر", onclick: () => { this.searchIn.classList.toggle("open"); this.searchIn.focus(); } });
     const mBtn = el("button", { class: "tool", text: "•••", title: "الأعمدة", onclick: (e) => this.propsMenu(e.currentTarget) });
-    const newBtn = el("div", { class: "btn-new" }, el("button", { text: "New", onclick: () => this.newRow() }));
+    const newBtn = el("div", { class: "btn-new" }, el("button", { text: "New", onclick: () => this.newRow(null, "top") }));
     head.append(el("div", { class: "views" },
       el("div", { class: "view-tabs" }, ...this.views.map((v, i) => el("button", { class: "view-tab" + (i === this.vi ? " on" : ""), onclick: () => { if (i !== this.vi) { this.pickView(i); this.render(); this.drawBody(); this.load(); } } },
         viewIconEl(v.icon) || el("span", { class: "muted", text: v.type === "board" ? "▥" : v.type === "list" ? "☰" : "⊞" }), el("span", { dir: "auto", text: v.name || (v.type === "list" ? "List" : "Table") })))),
@@ -350,7 +350,8 @@ class TableView {
     }, (id) => this.nav.openPage(id));
   }
   replaceRow(p) { const i = this.rows.findIndex((x) => x.id === p.id); if (i >= 0) { if (p.archived) this.rows.splice(i, 1); else this.rows[i] = p; this.drawBody(); } }
-  async newRow(preset) {
+  // like Notion: «New» at the top puts the page first, «+ New page» at the bottom puts it last
+  async newRow(preset, where = "bottom") {
     try {
       const props = { ...(preset || {}) };
       for (const f of this.st.filters) { // new page inside a filtered view gets the filter's value, like Notion
@@ -362,7 +363,9 @@ class TableView {
       const tpl = Templates.of(this.dbId);
       for (const [k, v] of Object.entries(tpl?.properties || {})) if (!(k in props) && this.props[k]) props[k] = v;
       const p = await API.create(this.dbId, props, tpl?.icon ? { icon: tpl.icon } : {});
-      this.rows.push(p); this.drawBody();
+      if (where === "top") this.rows.unshift(p); else this.rows.push(p);
+      this.drawBody();
+      if (where === "top") (this.host.closest?.(".scroller") || this.host).scrollTo?.({ top: 0 });
       this.nav.openPage(p.id, this.dbId);
     } catch (e) { toast(e.message, true); }
   }
