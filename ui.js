@@ -126,7 +126,7 @@ function valueNodes(v, sp, openPage) {
     }
     case "created_time": return [fmtDate(v.created_time)];
     case "last_edited_time": return [fmtDate(v.last_edited_time)];
-    case "created_by": case "last_edited_by": { const n = userName(v[v.type]); return n ? [personEl(n)] : []; }
+    case "created_by": case "last_edited_by": { const u = userInfo(v[v.type]); return u?.name ? [personEl(u.name, u.avatar || "")] : []; }
     case "unique_id": return v.unique_id?.number == null ? [] : [(v.unique_id.prefix ? v.unique_id.prefix + "-" : "") + v.unique_id.number];
   }
   return [];
@@ -242,13 +242,27 @@ function emojiPicker(anchor, onPick) {
 }
 
 /* Notion user -> name ("notion_user-<id>" saved by the sync, or the id itself) */
-function userName(u) {
-  if (!u) return "";
-  const raw = String(u.name || ""), id = hexId((raw.match(/notion_user-([0-9a-f-]{32,36})/) || [])[1] || (raw ? "" : u.id));
-  return (id && Views.data?._users?.[id]) || (raw.startsWith("notion_user-") ? "" : raw) || "";
+/* people: Notion's (HEXA, bots like Zapier) and this system's (nick + photo), for «Created by» */
+const People = {
+  byId: {}, byName: {},
+  async load() {
+    try { const [n, h] = await Promise.all([API.call("GET", "/hexa/notion-users"), API.call("GET", "/hexa/people")]);
+      this.byId = n.users || {}; this.byName = Object.fromEntries((h.people || []).map((x) => [x.name, { name: x.nick || x.name, avatar: x.avatar }])); } catch {}
+  },
+};
+function userInfo(u) {
+  if (!u) return null;
+  const raw = String(u.name || ""), m = raw.match(/^(?:notion_user|bot)-([0-9a-f-]{32,36})$/);
+  const id = hexId(m ? m[1] : raw ? "" : u.id || "");
+  if (id && People.byId[id]) return People.byId[id];
+  if (id && Views.data?._users?.[id]) return { name: Views.data._users[id] };
+  if (m || !raw) return null;
+  return People.byName[raw] || { name: raw };
 }
-function personEl(name) {
-  return el("span", { class: "person" }, el("span", { class: "avatar", text: (name.trim()[0] || "?").toUpperCase() }), el("span", { dir: "auto", text: name }));
+function userName(u) { return userInfo(u)?.name || ""; }
+function personEl(name, avatar) {
+  if (avatar === undefined) avatar = Object.values(People.byName).find((x) => x.name === name)?.avatar || Object.values(People.byId).find((x) => x.name === name)?.avatar || "";
+  return el("span", { class: "person" }, avatar ? el("img", { class: "avatar", src: avatar, alt: "" }) : el("span", { class: "avatar", text: (name.trim()[0] || "?").toUpperCase() }), el("span", { dir: "auto", text: name }));
 }
 
 

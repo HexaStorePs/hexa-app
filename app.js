@@ -10,7 +10,7 @@ const App = {
     if (!API.token) return this.loginScreen();
     // open at once with what this device saw last time, then bring everything fresh in the background (all three together)
     const [ws, vs] = await Promise.all([Saved.get("ws"), Saved.get("views")]);
-    const fresh = Promise.all([API.workspace(true), Views.load(true), API.call("GET", "/hexa/me").then((u) => { API.user = u; localStorage.setItem(USER_KEY, JSON.stringify(u)); })]);
+    People.load().then(() => this.view?.drawBody?.()); const fresh = Promise.all([API.workspace(true), Views.load(true), API.call("GET", "/hexa/me").then((u) => { API.user = u; localStorage.setItem(USER_KEY, JSON.stringify(u)); })]);
     if (ws && vs && API.user) {
       API.ws = ws; Views.data = vs; this.applyNotionLook(); this.shell(); this.route();
       fresh.then(() => { this.applyNotionLook(); this.drawSide(); }).catch(() => {});
