@@ -136,6 +136,8 @@ const App = {
     const u = API.user || {};
     Pop.menu(anchor, [
       { label: `${u.name || ""} · ${({ admin: "ماسك السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
+      ...(window.HexaDesktop?.version ? [{ label: "نسخة البرنامج " + window.HexaDesktop.version }] : []),
+      ...(window.HexaDesktop?.update ? [{ icon: "⬆", text: "حدّث البرنامج (" + window.HexaDesktop.update + ")", run: () => window.HexaDesktop.go() }] : []),
       { icon: "⟳", text: "حمّل تاني", run: () => this.start() },
       { icon: "⇤", text: "اقفل/افتح الشريط الجانبي", run: () => this.toggleSide() },
       { icon: Theme.get() === "dark" ? "☀" : "☾", text: Theme.get() === "dark" ? "الوضع الفاتح" : "الوضع الغامق (Dark mode)", run: () => this.flipTheme() },
