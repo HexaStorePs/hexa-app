@@ -11,6 +11,8 @@ const Theme = {
   toggle() { localStorage.setItem("hexa.ws.theme", this.get() === "dark" ? "light" : "dark"); this.apply(); },
 };
 Theme.apply();
+const stillIfHidden = () => document.documentElement.classList.toggle("still", document.hidden);
+document.addEventListener("visibilitychange", stillIfHidden); stillIfHidden();
 
 /* what was shown last time, kept on this device (IndexedDB): pages open at once and fresh data replaces it a moment later (like Notion) */
 const Saved = {

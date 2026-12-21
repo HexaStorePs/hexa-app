@@ -213,7 +213,7 @@ class TableView {
         try { const p = await API.update(id, { properties: { [g]: sp.type === "multi_select" ? { multi_select: grp.name ? [{ name: grp.name }] : [] } : { [sp.type]: grp.name ? { name: grp.name } : null } } }); this.replaceRow(p); } catch (err) { toast(err.message, true); }
       });
       for (const r of items) {
-        const card = el("div", { draggable: "true", style: { background: "#fff", borderRadius: "6px", boxShadow: "rgba(15,15,15,.1) 0 0 0 1px, rgba(15,15,15,.1) 0 2px 4px", padding: "8px 10px", marginBottom: "8px", cursor: "pointer" },
+        const card = el("div", { draggable: "true", style: { background: "var(--bg)", borderRadius: "6px", boxShadow: "rgba(15,15,15,.1) 0 0 0 1px, rgba(15,15,15,.1) 0 2px 4px", padding: "8px 10px", marginBottom: "8px", cursor: "pointer" },
           onclick: () => this.nav.openPage(r.id, this.dbId) });
         card.addEventListener("dragstart", (e) => e.dataTransfer.setData("text/plain", r.id));
         for (const n of shown) {

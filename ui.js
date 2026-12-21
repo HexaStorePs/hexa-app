@@ -167,15 +167,7 @@ function openEditor(anchor, page, name, sp, save, openPage) {
     Pop.open(anchor, ta, { cover: true, editor: true, minWidth: Math.max(anchor.getBoundingClientRect().width, 240), onClose: commit });
     return;
   }
-  if (type === "date") {
-    const box = el("div", { style: { padding: "10px" } }), inp = el("input", { type: "date", class: "fsel", style: { width: "100%" } });
-    inp.value = (v?.date?.start || "").slice(0, 10);
-    const clear = el("div", { class: "link-btn", text: "مسح التاريخ", onclick: () => { inp.value = ""; Pop.close(); } });
-    box.append(inp);
-    let first = inp.value;
-    Pop.open(anchor, el("div", {}, box, el("div", { class: "menu-sep" }), clear), { width: 260, onClose: () => { if (inp.value !== first) save({ date: inp.value ? { start: inp.value } : null }); } });
-    return;
-  }
+  if (type === "date") return dateEditor(anchor, v, save);
   if (type === "select" || type === "status" || type === "multi_select") return selectEditor(anchor, v, name, sp, save);
   if (type === "relation") return relationEditor(anchor, v, sp, save, openPage);
 }
@@ -256,4 +248,66 @@ function userName(u) {
 }
 function personEl(name) {
   return el("span", { class: "person" }, el("span", { class: "avatar", text: (name.trim()[0] || "?").toUpperCase() }), el("span", { dir: "auto", text: name }));
+}
+
+
+/* ---------------------------------------------------------- date picker like Notion's: month calendar, end date, time */
+const CAIRO = "Africa/Cairo";
+function cairoOffset(d) { // "+02:00" or "+03:00" (summer time) for that moment in Cairo
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: CAIRO, timeZoneName: "longOffset" }).formatToParts(d);
+  const o = (parts.find((x) => x.type === "timeZoneName")?.value || "GMT+02:00").replace("GMT", "");
+  return o === "" ? "+00:00" : o.length === 3 ? o + ":00" : o;
+}
+function dateEditor(anchor, v, save) {
+  const cur = v?.date || null;
+  const split = (iso) => { if (!iso) return { d: "", t: "" }; const d = new Date(iso); if (iso.length <= 10) return { d: iso.slice(0, 10), t: "" };
+    const f = new Intl.DateTimeFormat("en-CA", { timeZone: CAIRO, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d);
+    const g = (k) => f.find((x) => x.type === k)?.value; return { d: `${g("year")}-${g("month")}-${g("day")}`, t: `${g("hour")}:${g("minute")}` }; };
+  const st = { start: split(cur?.start), end: split(cur?.end), hasEnd: !!cur?.end, time: !!(cur?.start && cur.start.length > 10), editing: "start" };
+  const today = split(new Date().toISOString()).d;
+  let view = (st.start.d || today).slice(0, 7); // YYYY-MM shown
+  const iso = (x) => !x.d ? null : st.time ? `${x.d}T${x.t || "00:00"}:00.000${cairoOffset(new Date(x.d + "T12:00:00Z"))}` : x.d;
+  const show = (x) => !x.d ? "" : x.d.split("-").reverse().join("/") + (st.time && x.t ? " " + x.t : "");
+  const parse = (txt) => { const m = String(txt).trim().match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})(?:\s+(\d{1,2}):(\d{2}))?$/); if (!m) return null; return { d: `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`, t: m[4] ? `${m[4].padStart(2, "0")}:${m[5]}` : "" }; };
+  const box = el("div", { class: "dp" });
+  const startIn = el("input", { class: "dp-in", placeholder: "يوم/شهر/سنة", dir: "ltr" }), endIn = el("input", { class: "dp-in", placeholder: "يوم/شهر/سنة", dir: "ltr" });
+  const timeIn = el("input", { type: "time", class: "dp-time" }), endTimeIn = el("input", { type: "time", class: "dp-time" });
+  const grid = el("div", { class: "dp-grid" }), head = el("div", { class: "dp-head" });
+  const sw = (label, on, flip) => el("div", { class: "menu-item dp-sw", onclick: flip }, el("span", { dir: "auto", style: { flex: 1 }, text: label }), el("span", { class: "dp-toggle" + (on ? " on" : "") }));
+  const toggles = el("div");
+  const draw = () => {
+    startIn.value = show(st.start); endIn.value = show(st.end);
+    timeIn.value = st.start.t; endTimeIn.value = st.end.t;
+    startIn.classList.toggle("on", st.editing === "start"); endIn.classList.toggle("on", st.editing === "end");
+    endIn.parentElement.style.display = st.hasEnd ? "" : "none";
+    timeIn.style.display = st.time ? "" : "none"; endTimeIn.style.display = st.time && st.hasEnd ? "" : "none";
+    const [y, m] = view.split("-").map(Number), first = new Date(Date.UTC(y, m - 1, 1)), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    head.replaceChildren(el("button", { class: "icon-btn", text: "‹", onclick: () => { const d = new Date(Date.UTC(y, m - 2, 1)); view = d.toISOString().slice(0, 7); draw(); } }),
+      el("b", { text: first.toLocaleDateString("ar-EG", { month: "long", year: "numeric", timeZone: "UTC" }) }),
+      el("button", { class: "link-btn", text: "النهارده", onclick: () => { view = today.slice(0, 7); pick(today); } }),
+      el("button", { class: "icon-btn", text: "›", onclick: () => { const d = new Date(Date.UTC(y, m, 1)); view = d.toISOString().slice(0, 7); draw(); } }));
+    grid.replaceChildren(...["ح", "ن", "ث", "ر", "خ", "ج", "س"].map((t) => el("div", { class: "dp-wd", text: t })));
+    for (let i = 0; i < first.getUTCDay(); i++) grid.append(el("div"));
+    for (let d = 1; d <= days; d++) {
+      const ds = `${view}-${String(d).padStart(2, "0")}`;
+      const inRange = st.hasEnd && st.start.d && st.end.d && ds > st.start.d && ds < st.end.d;
+      grid.append(el("div", { class: "dp-day" + (ds === today ? " today" : "") + (ds === st.start.d || (st.hasEnd && ds === st.end.d) ? " sel" : "") + (inRange ? " range" : ""), text: String(d), onclick: () => pick(ds) }));
+    }
+    toggles.replaceChildren(sw("تاريخ نهاية", st.hasEnd, () => { st.hasEnd = !st.hasEnd; if (!st.hasEnd) st.end = { d: "", t: "" }; else { st.end = { ...st.start }; st.editing = "end"; } draw(); }),
+      sw("ضيف الساعة", st.time, () => { st.time = !st.time; if (st.time && !st.start.t) st.start.t = "12:00"; draw(); }));
+  };
+  const pick = (ds) => { const k = st.hasEnd ? st.editing : "start"; st[k] = { d: ds, t: st[k].t }; if (st.hasEnd && k === "start") st.editing = "end"; else if (st.hasEnd) st.editing = "start";
+    if (st.hasEnd && st.start.d && st.end.d && st.end.d < st.start.d) [st.start, st.end] = [st.end, st.start]; draw(); };
+  const typed = (inp, k) => inp.addEventListener("change", () => { const x = parse(inp.value); if (x) { st[k] = { d: x.d, t: x.t || st[k].t }; if (x.t) st.time = true; view = x.d.slice(0, 7); } draw(); });
+  typed(startIn, "start"); typed(endIn, "end");
+  startIn.addEventListener("focus", () => { st.editing = "start"; draw(); }); endIn.addEventListener("focus", () => { st.editing = "end"; draw(); });
+  timeIn.addEventListener("change", () => { st.start.t = timeIn.value; }); endTimeIn.addEventListener("change", () => { st.end.t = endTimeIn.value; });
+  box.append(el("div", { class: "dp-ins" }, el("div", { class: "dp-row" }, startIn, timeIn), el("div", { class: "dp-row" }, endIn, endTimeIn)), head, grid, el("div", { class: "menu-sep" }), toggles,
+    el("div", { class: "menu-sep" }), el("div", { class: "menu-item", onclick: () => { st.start = { d: "", t: "" }; st.end = { d: "", t: "" }; st.hasEnd = false; Pop.close(); } }, el("span", { class: "mi", text: "✕" }), el("span", { text: "مسح التاريخ" })));
+  const before = JSON.stringify(cur ? { start: cur.start, end: cur.end || null } : null);
+  draw();
+  Pop.open(anchor, box, { width: 280, onClose: () => {
+    const out = st.start.d ? { start: iso(st.start), end: st.hasEnd && st.end.d ? iso(st.end) : null } : null;
+    if (JSON.stringify(out) !== before) save({ date: out });
+  } });
 }
