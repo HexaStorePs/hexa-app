@@ -3,6 +3,8 @@
 /* view settings that Notion's API does not expose; filled from the user's Notion screenshots (view id -> settings) */
 const VIEW_EXTRA = {
   "aa8e2e46-1950-4515-b6f8-fc171f7f73af": { calcs: { Orders: "count", Price: "sum" }, bars: { "Plus End": 365 } }, // PS ORDERS · ALL ORDERS
+  "e605988a-0319-4db4-b516-574b5fc3817d": { bars: { "Plus End": 365 } }, // PS ORDERS · Plus Orders
+  "18981178-43f0-4936-b80c-0d5d3d65aa4f": { bars: { "Plus End": 365 } }, // PS ALL GAMES · 💎 Plus (a date: the bar = days left)
 };
 
 const OPS = {
@@ -80,6 +82,7 @@ class TableView {
       hidden: shown.length ? this.names.filter((n) => !shown.includes(n)) : [], widths: { ...(v.columnWidths || {}) }, filters: [], sorts: [], wrap: false,
       calcs: { ...(VIEW_EXTRA[v.id]?.calcs || {}) }, bars: { ...(VIEW_EXTRA[v.id]?.bars || {}) } };
     this.st = Object.assign(base, saved || {});
+    this.st.bars = { ...base.bars, ...(saved?.bars || {}) }; // a view's bars stay even when this device saved the view earlier (0 = turned off)
     if (!this.st.order) this.st.order = [this.titleName, ...this.names.filter((n) => n !== this.titleName)];
     this.st.order = [...this.st.order.filter((n) => this.props[n]), ...this.names.filter((n) => !this.st.order.includes(n))];
   }
@@ -323,6 +326,11 @@ class TableView {
       } else if (this.st.bars?.[n] && isNumeric(v)) {
         const x = Number(v.number ?? v.formula?.number ?? v.rollup?.number);
         if (Number.isFinite(x)) cell.append(el("div", { class: "nbar" }, el("span", { class: "nv", text: fmtNum(x) }), el("div", { class: "nb" }, el("div", { style: { width: Math.max(0, Math.min(100, x / this.st.bars[n] * 100)) + "%" } }))));
+      } else if (this.st.bars?.[n] && v?.type === "formula" && v.formula?.type === "date" && v.formula.date?.start) { // a date: the bar shows the days left
+        const left = Math.round((new Date(v.formula.date.start.slice(0, 10) + "T00:00:00") - new Date(new Date().toDateString())) / 86400000);
+        cell.classList.add("dbar-cell");
+        cell.append(el("div", { class: "nbar dbar", title: left >= 0 ? "فاضل " + left + " يوم" : "خلص من " + -left + " يوم" }, el("span", { class: "nv" }, ...valueNodes(v, sp)),
+          el("div", { class: "nb" + (left <= 7 ? " low" : "") }, el("div", { style: { width: Math.max(0, Math.min(100, left / this.st.bars[n] * 100)) + "%" } }))));
       } else cell.append(...valueNodes(v, sp, (id) => this.nav.openPage(id)));
       if (this.st.wrapCols?.[n]) cell.classList.add("wrapc");
       const td = el("td", {}, cell);
@@ -478,8 +486,8 @@ class TableView {
       { icon: "⚲", text: "فلتر", run: () => { this.st.filters.push({ prop: n, op: (OPS[this.kindOf(n)] || OPS.text)[0][0], value: "" }); this.saveState(); this.render(); this.drawBody(); this.filterMenu(this.host.querySelector(".tool")); } },
       { icon: "↔", text: "رجّع العرض الأصلي", run: () => { delete this.st.widths[n]; this.saveState(); this.drawBody(); } },
     ];
-    if (["number", "formula", "rollup"].includes(sp.type)) items.push(this.st.bars?.[n]
-      ? { icon: "#", text: "اعرضه رقم بس", run: () => { delete this.st.bars[n]; this.saveState(); this.drawBody(); } }
+    if (["number", "formula", "rollup"].includes(sp.type)) items.push(this.st.bars?.[n] > 0
+      ? { icon: "#", text: "اعرضه رقم بس", run: () => { this.st.bars[n] = 0; this.saveState(); this.drawBody(); } }
       : { icon: "▬", text: "اعرضه كشريط (Bar)", run: () => { const d = Number(prompt("الشريط يتملى لحد كام؟", "100")); if (d > 0) { this.st.bars = { ...(this.st.bars || {}), [n]: d }; this.saveState(); this.drawBody(); } } });
     if (sp.type !== "title") items.push({ icon: "⊘", text: "اخفي العمود", run: () => { this.st.hidden.push(n); this.saveState(); this.drawBody(); } });
     items.push("-", { icon: "◀", text: "حرّكه شمال", run: () => this.move(n, -1) }, { icon: "▶", text: "حرّكه يمين", run: () => this.move(n, 1) });

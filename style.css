@@ -669,3 +669,5 @@ img.avatar { object-fit: cover; }
 .upd-btn.prog { position: relative; overflow: hidden; width: 230px; padding: 0; background: rgba(35,131,226,.1) !important; border-color: rgba(35,131,226,.55) !important; color: var(--blue) !important; font-weight: 500 !important; }
 .upd-btn.prog .upd-fill { position: absolute; inset: 0 auto 0 0; background: rgba(35,131,226,.28); transition: width .25s linear; }
 .upd-btn.prog .upd-txt { position: relative; direction: rtl; }
+.nbar.dbar .nv { min-width: 84px; white-space: nowrap; }
+.nbar .nb.low div { background: #E03E3E; }
