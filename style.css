@@ -642,3 +642,21 @@ img.avatar { object-fit: cover; }
 .upd-btn.has:hover { filter: brightness(1.08); }
 .upd-btn:disabled { cursor: default; }
 @media (max-width: 760px) { .ver-chip { display: none !important; } }
+/* Notion's row handles: + ⋮⋮ ☐ on the left of each row */
+.row-gut { position: absolute; left: -62px; top: 0; height: 100%; width: 60px; display: flex; align-items: center; justify-content: flex-end; gap: 1px; opacity: 0; }
+.tbl tr:hover .row-gut, .tbl tr.sel .row-gut, .selecting .row-gut { opacity: 1; }
+.selecting .row-gut .row-add, .selecting .row-gut .row-grip { opacity: 0; }
+.tbl tr:hover .row-gut .row-add, .tbl tr:hover .row-gut .row-grip { opacity: 1; }
+.row-add, .row-grip { width: 18px; height: 24px; display: grid; place-items: center; border-radius: 4px; color: var(--text3); cursor: pointer; font-size: 15px; user-select: none; }
+.row-grip { cursor: grab; font-size: 11px; letter-spacing: -2px; }
+.row-add:hover, .row-grip:hover { background: var(--hover); color: var(--text2); }
+.row-cb { width: 14px; height: 14px; margin: 0 2px 0 3px; cursor: pointer; accent-color: var(--blue); }
+.tbl tr.sel td { background: rgba(35, 131, 226, .08) !important; }
+.tbl tr.dragging { opacity: .4; }
+.tbl tr.drop-above td { box-shadow: inset 0 3px 0 rgba(35,131,226,.7); }
+.tbl tr.drop-below td { box-shadow: inset 0 -3px 0 rgba(35,131,226,.7); }
+.tbl td.frozen .row-gut { left: -62px; }
+.sel-bar { position: sticky; left: 0; top: 0; z-index: 5; display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin-bottom: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); width: max-content; font-size: 13px; }
+.sel-bar b { color: var(--blue); margin: 0 6px; }
+.sel-bar .danger { color: var(--red); }
+@media (max-width: 760px) { .row-gut { display: none; } }

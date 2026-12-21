@@ -237,6 +237,10 @@ class TableView {
     this.wrapEl.replaceChildren(list);
   }
   visibleRows() {
+    if (this.st.manual?.length && !this.st.sorts?.length) { // the order the rows were dragged into (new rows stay where they are, on top)
+      const pos = new Map(this.st.manual.map((id, i) => [id, i]));
+      this.rows.sort((a, b) => (pos.get(a.id) ?? -1) - (pos.get(b.id) ?? -1));
+    }
     if (!this.q) return this.rows;
     // like Notion: the search looks in every column, the names of linked pages and the computed ones included
     const words = this.q.split(/\s+/).filter(Boolean);
@@ -299,6 +303,7 @@ class TableView {
       return c;
     }));
     this.wrapEl.replaceChildren(table, add, calc);
+    if (this.sel?.size) { for (const id of [...this.sel]) if (!this.rows.some((x) => x.id === id)) this.sel.delete(id); this.drawSelBar(); }
     const fz = this.st.freeze ?? -1;
     if (fz >= 0) { // freeze columns up to this one (sticky on horizontal scroll)
       let left = 0; const lefts = cols.map((n) => { const l = left; left += this.width(n); return l; });
@@ -337,7 +342,72 @@ class TableView {
       tr.append(td);
     }
     tr.append(el("td"));
+    this.gutter(tr, r);
     return tr;
+  }
+  /* Notion's row handles on the left: «+» new row under it, «⋮⋮» drag to move it, ☐ select it */
+  gutter(tr, r) {
+    const first = tr.firstElementChild; if (!first || this.opts.inline && innerWidth <= 760) return;
+    this.sel = this.sel || new Set();
+    const on = this.sel.has(r.id);
+    if (on) tr.classList.add("sel");
+    const box = el("input", { type: "checkbox", class: "row-cb", title: "حدّد", checked: on, onclick: (e) => e.stopPropagation(), onchange: (e) => this.select(r.id, e.target.checked) });
+    const grip = el("span", { class: "row-grip", title: "اسحب عشان تحرّك الصف", text: "⋮⋮" });
+    grip.draggable = true;
+    grip.addEventListener("dragstart", (e) => { e.stopPropagation(); e.dataTransfer.setData("text/hexa-row", r.id); e.dataTransfer.effectAllowed = "move"; tr.classList.add("dragging"); this.dragRow = r.id; });
+    grip.addEventListener("dragend", () => { tr.classList.remove("dragging"); this.dragRow = null; this.wrapEl.querySelectorAll(".drop-above, .drop-below").forEach((x) => x.classList.remove("drop-above", "drop-below")); });
+    tr.addEventListener("dragover", (e) => {
+      if (!this.dragRow || this.dragRow === r.id) return;
+      e.preventDefault(); const b = tr.getBoundingClientRect(), up = e.clientY < b.top + b.height / 2;
+      this.wrapEl.querySelectorAll(".drop-above, .drop-below").forEach((x) => x.classList.remove("drop-above", "drop-below"));
+      tr.classList.add(up ? "drop-above" : "drop-below");
+    });
+    tr.addEventListener("drop", (e) => {
+      const from = this.dragRow; if (!from || from === r.id) return;
+      e.preventDefault(); const below = tr.classList.contains("drop-below"); tr.classList.remove("drop-above", "drop-below");
+      this.moveRow(from, r.id, below);
+    });
+    const add = el("span", { class: "row-add", title: "صفحة جديدة تحت الصف ده", text: "+", onclick: (e) => { e.stopPropagation(); this.newRow(null, { after: r.id }); } });
+    first.append(el("div", { class: "row-gut", onclick: (e) => e.stopPropagation() }, add, grip, box));
+  }
+  select(id, on) {
+    this.sel = this.sel || new Set();
+    if (on) this.sel.add(id); else this.sel.delete(id);
+    this.wrapEl.querySelector(`tr[data-id="${id}"]`)?.classList.toggle("sel", on);
+    this.drawSelBar();
+  }
+  // the bar that shows when rows are selected: how many, delete, duplicate, clear
+  drawSelBar() {
+    const n = this.sel?.size || 0;
+    this.wrapEl.classList.toggle("selecting", n > 0);
+    let bar = this.wrapEl.querySelector(".sel-bar");
+    if (!n) { bar?.remove(); return; }
+    if (!bar) { bar = el("div", { class: "sel-bar" }); this.wrapEl.prepend(bar); }
+    bar.replaceChildren(el("b", { text: n + " متحدد" }),
+      el("button", { class: "btn-plain", text: "☑ حدّد الكل", onclick: () => { for (const r of this.visibleRows()) this.sel.add(r.id); this.drawBody(); } }),
+      el("button", { class: "btn-plain", text: "❐ اعمل نسخة", onclick: () => this.bulkCopy() }),
+      el("button", { class: "btn-plain danger", text: "🗑 امسح", onclick: () => this.bulkTrash() }),
+      el("button", { class: "btn-plain", text: "✕ شيل التحديد", onclick: () => { this.sel.clear(); this.drawBody(); } }));
+  }
+  async bulkTrash() {
+    const ids = [...this.sel]; if (!ids.length) return;
+    let ok = 0;
+    for (const id of ids) { try { await API.update(id, { in_trash: true }); ok++; } catch (e) { toast(e.message, true); } }
+    this.rows = this.rows.filter((x) => !this.sel.has(x.id)); this.sel.clear(); this.drawBody(); App.refreshCounts();
+    toast(ok + " صفحة اتنقلت للزبالة — Ctrl+Z يرجّع آخر واحدة، والباقي من Trash");
+  }
+  async bulkCopy() {
+    const ids = [...this.sel]; let ok = 0;
+    for (const id of ids) { const r = this.rows.find((x) => x.id === id); if (!r) continue; try { const p = await API.create(this.dbId, copyProps(r), r.icon ? { icon: r.icon } : {}); this.rows.splice(this.rows.indexOf(r) + 1, 0, p); ok++; } catch (e) { toast(e.message, true); } }
+    this.sel.clear(); this.drawBody(); toast("اتعمل " + ok + " نسخة");
+  }
+  // drag a row: like Notion, only when the view isn't sorted (the order is then the view's own, kept for everyone on this device)
+  moveRow(from, to, below) {
+    if (this.st.sorts?.length) return toast("الجدول ده مترتب بـ Sort. شيل الـ Sort الأول عشان تقدر تحرّك الصفوف بإيدك.", true);
+    const ids = this.rows.map((x) => x.id), i = ids.indexOf(from); if (i < 0) return;
+    const [row] = this.rows.splice(i, 1);
+    const j = this.rows.findIndex((x) => x.id === to); this.rows.splice(j + (below ? 1 : 0), 0, row);
+    this.st.manual = this.rows.map((x) => x.id); this.saveState(); this.drawBody();
   }
   edit(td, r, n) {
     openEditor(td, r, n, this.props[n], async (val) => {
@@ -363,7 +433,10 @@ class TableView {
       const tpl = Templates.of(this.dbId);
       for (const [k, v] of Object.entries(tpl?.properties || {})) if (!(k in props) && this.props[k]) props[k] = v;
       const p = await API.create(this.dbId, props, tpl?.icon ? { icon: tpl.icon } : {});
-      if (where === "top") this.rows.unshift(p); else this.rows.push(p);
+      if (where === "top") this.rows.unshift(p);
+      else if (where?.after) { const i = this.rows.findIndex((x) => x.id === where.after); this.rows.splice(i + 1, 0, p); }
+      else this.rows.push(p);
+      if (this.st.manual || where?.after && !this.st.sorts?.length) { this.st.manual = this.rows.map((x) => x.id); this.saveState(); }
       this.drawBody();
       if (where === "top") (this.host.closest?.(".scroller") || this.host).scrollTo?.({ top: 0 });
       this.nav.openPage(p.id, this.dbId);
