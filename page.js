@@ -121,6 +121,7 @@ class PageView {
       const val = el("div", { class: "prop-val" + (ro ? "" : " edit") }, el("div", { class: "cell" + (nodes.length ? "" : " empty") }, ...(nodes.length ? nodes : [ro ? "" : "Empty"])));
       const txt = copyText(v);
       if (txt) val.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(txt); toast("اتنسخ"); } }));
+      if (sp.type === "rollup" && sp.rollup?.function === "show_original") { val.classList.add("ro-edit"); val.addEventListener("click", (e) => { if (e.target.closest(".rel, a, .copy-btn")) return; editRollup(val, props, this.page, n, async () => { this.page = await API.page(this.id); this.onChange && this.onChange(this.page); this.drawProps(); }, (id) => this.nav.openPage(id)); }); }
       if (!ro) val.addEventListener("click", (e) => { if (e.target.closest(".rel, a, .copy-btn")) return; openEditor(val, this.page, n, sp, (x) => this.setProp(n, x), (id) => this.nav.openPage(id)); });
       return val;
     };
@@ -188,11 +189,29 @@ class PageView {
     const when = (t) => new Date(t).toLocaleString("en-GB", { timeZone: "Africa/Cairo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
     const list = el("div", { class: "hist" });
     if (!rows.length) list.append(el("div", { class: "menu-label", text: "مفيش تعديلات متسجلة على الصفحة دي لسه (السجل بدأ من يوم ما اشتغل السيستم الجديد)." }));
+    // each change as a plain sentence: «ضاف X في خانة Orders» / «شال X من خانة Orders» / «غيّر خانة Price من 900 لـ 950»
+    const parts = (v) => String(v ?? "").split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+    const q = (t) => el("b", { class: "hist-v", dir: "auto", text: t });
+    const sentence = (k, c) => {
+      const from = parts(c.from), to = parts(c.to);
+      const isList = [...from, ...to].some((x) => UUID.test(x));
+      const field = el("span", { class: "hist-k", dir: "auto", text: k });
+      if (isList) {
+        const added = to.filter((x) => !from.includes(x)), gone = from.filter((x) => !to.includes(x)), out = [];
+        if (added.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ ضاف" }), q(nice(added.join(","))), " في خانة ", field.cloneNode(true)));
+        if (gone.length) out.push(el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ شال" }), q(nice(gone.join(","))), " من خانة ", field.cloneNode(true)));
+        return out;
+      }
+      if (!from.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag add", text: "＋ كتب" }), q(nice(c.to)), " في خانة ", field)];
+      if (!to.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ مسح" }), q(nice(c.from)), " من خانة ", field)];
+      return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag", text: "✎ غيّر" }), "خانة ", field, " من ", el("s", { dir: "auto", text: nice(c.from) }), " لـ ", q(nice(c.to)))];
+    };
+    const what = { "إضافة": "عمل الصفحة", "تعديل": "عدّل", "حذف": "مسح الصفحة", "استرجاع": "رجّع الصفحة من الزبالة", "تعليق": "كتب تعليق", "قفل الصفحة": "قفل الصفحة", "فتح القفل": "فتح قفل الصفحة" };
     for (const r of rows) {
       const ch = Object.entries(r.detail?.changes || {});
       list.append(el("div", { class: "hist-i" },
-        el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { text: r.action }), el("span", { class: "muted", text: when(r.at) })),
-        ...ch.map(([k, c]) => el("div", { class: "hist-c", dir: "auto" }, el("span", { class: "muted", text: k + ": " }), el("s", { text: nice(c.from) }), " → ", el("b", { text: nice(c.to) }))),
+        el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { class: "muted", text: what[r.action] || r.action }), el("span", { class: "muted hist-t", text: when(r.at) })),
+        ...ch.flatMap(([k, c]) => sentence(k, c)),
         r.detail?.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + r.detail.text }) : null));
     }
     Pop.open(anchor, el("div", {}, el("div", { class: "menu-label", text: "🕘 سجل التعديلات" }), list), { width: 380 });

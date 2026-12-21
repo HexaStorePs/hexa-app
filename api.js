@@ -8,7 +8,12 @@ const TOKEN_KEY = "hexa.ws.token", USER_KEY = "hexa.ws.user";
 const Theme = {
   get() { return localStorage.getItem("hexa.ws.theme") || "light"; },
   apply() { document.documentElement.classList.toggle("dark", this.get() === "dark"); document.querySelector('meta[name="theme-color"]')?.setAttribute("content", this.get() === "dark" ? "#191919" : "#ffffff"); },
-  toggle() { localStorage.setItem("hexa.ws.theme", this.get() === "dark" ? "light" : "dark"); this.apply(); },
+  // switch in one frame: no fading of thousands of cells (that was the slow, ugly part)
+  toggle() {
+    const h = document.documentElement; h.classList.add("still");
+    localStorage.setItem("hexa.ws.theme", this.get() === "dark" ? "light" : "dark"); this.apply();
+    void h.offsetHeight; requestAnimationFrame(() => requestAnimationFrame(() => { if (!document.hidden) h.classList.remove("still"); }));
+  },
 };
 Theme.apply();
 const stillIfHidden = () => document.documentElement.classList.toggle("still", document.hidden);

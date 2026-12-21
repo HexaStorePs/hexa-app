@@ -325,6 +325,10 @@ class TableView {
       if (n === cols[0]) td.append(el("button", { class: "open-btn", onclick: (e) => { e.stopPropagation(); this.nav.openPage(r.id, this.dbId); } }, "⤢ OPEN"));
       const ct = sp.type === "number" ? "" : copyText(v); // copy button on text cells (Password, ids...)
       if (ct) { td.classList.add("has-copy"); td.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(ct); toast("اتنسخ"); } })); }
+      if (sp.type === "rollup" && sp.rollup?.function === "show_original") { td.classList.add("ro-edit"); td.addEventListener("click", (e) => {
+        if (e.target.closest(".rel, a, .copy-btn")) return;
+        editRollup(td, this.props, r, n, async () => { const p = await API.page(r.id); const i = this.rows.findIndex((x) => x.id === r.id); if (i >= 0) this.rows[i] = p; this.drawBody(); }, (id) => this.nav.openPage(id));
+      }); }
       if (!READONLY.has(sp.type)) td.addEventListener("click", (e) => {
         if (e.target.closest(".rel, a, .copy-btn")) return;
         if (sp.type === "title" && innerWidth <= 760) return this.nav.openPage(r.id, this.dbId); // phone: tapping the name opens the page (Notion app)

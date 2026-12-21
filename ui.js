@@ -326,3 +326,32 @@ function dateEditor(anchor, v, save) {
     if (JSON.stringify(out) !== before) save({ date: out });
   } });
 }
+
+
+/* a rollup that only shows one linked page's value (Duration in PS ORDERS = the game's Duration):
+   clicking it edits that value on the linked page, so it feels like choosing it right here */
+const ROLLUP_EDIT = new Set(["select", "multi_select", "status", "number", "rich_text", "date", "checkbox", "url"]);
+async function rollupSource(props, page, name) {
+  const sp = props[name]?.rollup; if (!sp) return null;
+  if (sp.function && sp.function !== "show_original") return null;
+  // which linked page holds the value: the rollup's own relation, or (when unknown) a relation whose table has a field of that name
+  const rels = sp.relation_property_name ? [sp.relation_property_name] : Object.keys(props).filter((k) => props[k].type === "relation");
+  for (const relName of rels) {
+    const rel = props[relName], ids = (page.properties?.[relName]?.relation || []).map((x) => x.id);
+    if (!rel || rel.type !== "relation" || ids.length !== 1) continue;
+    const sch = await API.schema(rel.relation.database_id);
+    const tname = sp.rollup_property_name || name, target = sch?.properties?.[tname];
+    if (!target || !ROLLUP_EDIT.has(target.type)) continue;
+    const src = await API.page(ids[0]);
+    return { id: ids[0], page: src, name: tname, sp: target };
+  }
+  return null;
+}
+async function editRollup(anchor, props, page, name, after, openPage) {
+  let s; try { s = await rollupSource(props, page, name); } catch { s = null; }
+  if (!s) return false;
+  openEditor(anchor, s.page, s.name, s.sp, async (val) => {
+    try { await API.update(s.id, { properties: { [s.name]: val } }); after && (await after()); toast("اتغيّرت في «" + (API.titles.get(s.id)?.title || "الصفحة المربوطة") + "»"); } catch (e) { toast(e.message, true); }
+  }, openPage);
+  return true;
+}
