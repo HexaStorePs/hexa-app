@@ -20,6 +20,7 @@ class PageView {
       el("button", { class: "icon-btn", title: this.full ? "اعرض جنب الجدول" : "افتح صفحة كاملة", text: this.full ? "⇥" : "⤢", onclick: () => this.toggleFull() }),
       el("div", { style: { flex: 1 } }),
       this.saved = el("span", { class: "muted", style: { fontSize: "12px", marginRight: "8px" } }),
+      el("button", { class: "icon-btn", title: "سجل التعديلات بتاع الصفحة دي", text: "🕘", onclick: () => LogPanel.open({ page: this.id }) }),
       el("button", { class: "icon-btn", text: "•••", onclick: (e) => this.menu(e.currentTarget) }));
     this.box.append(top, this.body);
     if (!this.full) document.body.append(this.back);
@@ -49,7 +50,7 @@ class PageView {
     Pop.menu(anchor, [
       { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(this.id)); toast("اتنسخ"); } },
       { icon: "⟳", text: "حمّل تاني", run: () => this.reload() },
-      { icon: "🕘", text: "سجل التعديلات", run: () => this.history(anchor) },
+      { icon: "🕘", text: "سجل التعديلات", run: () => LogPanel.open({ page: this.id }) },
       this.locked ? { icon: "🔓", text: "افتح قفل الصفحة", run: () => this.setLock(false) } : { icon: "🔒", text: "اقفل الصفحة", run: () => this.setLock(true) },
       ...(this.dbId ? [{ icon: "⧉", text: "اعمل نسخة من الصفحة", run: async () => { try { const p = await API.create(this.dbId, copyProps(this.page), this.page.icon ? { icon: this.page.icon } : {}); App.view?.rows?.push(p); App.view?.drawBody?.(); toast("اتعملت نسخة"); this.nav.openPage(p.id, this.dbId); } catch (e) { toast(e.message, true); } } }] : []),
       Favs.has(this.id) ? { icon: "☆", text: "شيل من المفضلة", run: () => { Favs.toggle({ id: this.id }); App.drawSide(); toast("اتشالت من المفضلة"); } }

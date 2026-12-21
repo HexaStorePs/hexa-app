@@ -173,6 +173,7 @@ const App = {
       el("button", { class: "icon-btn", text: "☰", title: "الشريط الجانبي", onclick: () => this.toggleSide() }),
       ...crumbs.flatMap((c, i) => [i ? el("span", { class: "crumb-sep", text: "/" }) : null, el("div", { class: "crumb", onclick: c.go || null }, c.icon ? iconEl(c.icon) : null, el("span", { dir: "auto", text: c.text }))]),
       el("div", { class: "spacer" }),
+      this.current ? el("button", { class: "top-btn", text: "🕘", title: "سجل التعديلات بتاع الجدول ده", onclick: () => LogPanel.open({ table: API.dbInfo(this.current)?.title || "" }) }) : null,
       el("button", { class: "top-btn theme-btn", text: Theme.get() === "dark" ? "☀" : "☾", title: "الوضع الغامق / الفاتح", onclick: () => this.flipTheme() }),
       el("button", { class: "top-btn", text: "⟳", title: "حمّل تاني", onclick: () => this.view?.load?.() }));
   },
@@ -421,3 +422,45 @@ document.addEventListener("keydown", (e) => {
   else if (k === "w" && Tabs.list.length > 1) { e.preventDefault(); Tabs.close(Tabs.i); }
   else if (e.key === "Tab") { e.preventDefault(); Tabs.go((Tabs.i + (e.shiftKey ? -1 : 1) + Tabs.list.length) % Tabs.list.length); }
 });
+
+
+/* a side panel with the log of one table (all its pages) or one page, with search, like Notion's "Updates" */
+const LogPanel = {
+  open(o) {
+    this.close();
+    const label = o.page ? "سجل الصفحة دي" : "سجل تعديلات " + (o.table || "");
+    const search = el("input", { class: "search-in log-q", placeholder: "دوّر: إيميل أكونت، اسم شخص، أي كلمة…", dir: "auto" });
+    const list = el("div", { class: "hist log-list" }), more = el("button", { class: "btn-plain log-more", text: "هات أقدم", style: { display: "none" } });
+    let before = "", seq = 0;
+    const load = async (reset) => {
+      const my = ++seq; if (reset) { before = ""; list.replaceChildren(el("div", { class: "loading", text: "بيحمّل…" })); }
+      const qs = o.page ? `page=${hexId(o.page)}&limit=300` : `table=${encodeURIComponent(o.table || "")}&limit=100&q=${encodeURIComponent(search.value.trim())}&before=${encodeURIComponent(before)}`;
+      let j; try { j = await API.call("GET", "/hexa/log?" + qs); } catch (e) { if (my === seq) list.replaceChildren(el("div", { class: "loading", text: e.message })); return; }
+      if (my !== seq) return;
+      let rows = j.rows || [];
+      if (o.page && search.value.trim()) { const w = search.value.trim().toLowerCase(); await LogView.resolve(rows); rows = rows.filter((r) => LogView.item(r).innerText.toLowerCase().includes(w)); }
+      await LogView.resolve(rows); if (my !== seq) return;
+      if (reset) list.replaceChildren();
+      if (reset && !rows.length) list.append(el("div", { class: "menu-label", text: search.value.trim() ? "مفيش حاجة بالكلام ده." : "مفيش تعديلات متسجلة هنا لسه." }));
+      let day = list.lastElementChild?.dataset?.day || "";
+      for (const r of rows) {
+        const d = new Date(r.at).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
+        if (d !== day) { day = d; list.append(el("div", { class: "log-day", "data-day": d, text: d })); }
+        const it = LogView.item(r, { page: !o.page }); it.dataset.day = d; list.append(it);
+      }
+      if (rows.length) before = rows[rows.length - 1].at;
+      more.style.display = !o.page && j.more ? "" : "none";
+    };
+    let t = 0; search.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => load(true), 300); });
+    more.onclick = () => load(false);
+    this.back = el("div", { class: "peek-back", onclick: () => this.close() });
+    this.box = el("div", { class: "log-panel" },
+      el("div", { class: "log-panel-top" }, el("b", { text: "🕘 " + label }), el("div", { style: { flex: 1 } }), el("button", { class: "icon-btn", title: "اقفل", text: "✕", onclick: () => this.close() })),
+      el("div", { class: "log-panel-body" }, search, list, more));
+    this.keys = (e) => { if (e.key === "Escape") this.close(); };
+    document.addEventListener("keydown", this.keys);
+    document.body.append(this.back, this.box);
+    load(true); search.focus();
+  },
+  close() { this.box?.remove(); this.back?.remove(); this.box = this.back = null; if (this.keys) document.removeEventListener("keydown", this.keys); },
+};

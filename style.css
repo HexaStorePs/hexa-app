@@ -630,3 +630,8 @@ img.avatar { object-fit: cover; }
 .hist-where:hover .hist-p { text-decoration: underline; }
 .hist-p { font-weight: 600; }
 .log-more { margin: 14px auto 0; display: block; }
+/* log side panel */
+.log-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 96vw); background: var(--bg); z-index: 45; box-shadow: var(--shadow); display: flex; flex-direction: column; animation: hx-peek-in .2s var(--ease); }
+.log-panel-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.log-panel-body { flex: 1; overflow: auto; padding: 10px 14px 40px; }
+.log-panel-body .log-q { margin: 0 0 6px; width: 100%; height: 32px; }
