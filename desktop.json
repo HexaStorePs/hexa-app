@@ -1,6 +1,6 @@
 {
- "version": "1.6",
- "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.6/HEXA.exe",
- "sha256": "fd26b8456909cc2fa26cbc4a1ad690b6fce085ea08cc8a1a1fbfeee38823bae3",
- "notes": "سجل التعديلات: تعديلات نفس الصفحة بتظهر في كارت واحد"
+ "version": "1.7",
+ "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v1.7/HEXA.exe",
+ "sha256": "949b9c7ef14cfaf9e31851aa64dc0b5257ba718f051e8d011ebdd28d42f36862",
+ "notes": "رقم النسخة وزرار التحديث بقوا ثابتين فوق جنب زرار السجل، والشريط اللي تحت اتشال"
 }
