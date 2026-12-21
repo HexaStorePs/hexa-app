@@ -138,8 +138,7 @@ const App = {
     const u = API.user || {};
     Pop.menu(anchor, [
       { label: `${u.name || ""} · ${({ admin: "ماسك السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
-      ...(window.HexaDesktop?.version ? [{ label: "نسخة البرنامج " + window.HexaDesktop.version }] : []),
-      ...(window.HexaDesktop?.update ? [{ icon: "⬆", text: "حدّث البرنامج (" + window.HexaDesktop.update + ")", run: () => window.HexaDesktop.go() }] : []),
+      ...(window.HexaUpdate?.version ? [{ label: "نسخة البرنامج " + window.HexaUpdate.version }] : []),
       { icon: "⟳", text: "حمّل تاني", run: () => this.start() },
       { icon: "⇤", text: "اقفل/افتح الشريط الجانبي", run: () => this.toggleSide() },
       { icon: Theme.get() === "dark" ? "☀" : "☾", text: Theme.get() === "dark" ? "الوضع الفاتح" : "الوضع الغامق (Dark mode)", run: () => this.flipTheme() },
@@ -169,13 +168,17 @@ const App = {
     if (!phone) localStorage.setItem("hexa.ws.side", this.side.classList.contains("closed") ? "0" : "1");
   },
   topbar(crumbs) {
-    return el("div", { class: "topbar" },
+    const bar = el("div", { class: "topbar" },
       el("button", { class: "icon-btn", text: "☰", title: "الشريط الجانبي", onclick: () => this.toggleSide() }),
       ...crumbs.flatMap((c, i) => [i ? el("span", { class: "crumb-sep", text: "/" }) : null, el("div", { class: "crumb", onclick: c.go || null }, c.icon ? iconEl(c.icon) : null, el("span", { dir: "auto", text: c.text }))]),
       el("div", { class: "spacer" }),
+      el("span", { class: "ver-chip", title: "نسخة البرنامج" }),
+      el("button", { class: "upd-btn", onclick: () => window.HexaUpdate?.go() }),
       this.current ? el("button", { class: "top-btn", text: "🕘", title: "سجل التعديلات بتاع الجدول ده", onclick: () => LogPanel.open({ table: API.dbInfo(this.current)?.title || "" }) }) : null,
       el("button", { class: "top-btn theme-btn", text: Theme.get() === "dark" ? "☀" : "☾", title: "الوضع الغامق / الفاتح", onclick: () => this.flipTheme() }),
       el("button", { class: "top-btn", text: "⟳", title: "حمّل تاني", onclick: () => this.view?.load?.() }));
+    paintUpdate(bar);
+    return bar;
   },
 
   /* ---------------------------------------------------------- navigation */
@@ -464,3 +467,18 @@ const LogPanel = {
   },
   close() { this.box?.remove(); this.back?.remove(); this.box = this.back = null; if (this.keys) document.removeEventListener("keydown", this.keys); },
 };
+
+
+/* the two fixed buttons in the top bar: «نسخة 1.6» and «⬆ حدّث (1.7)» / «✓ مفيش تحديث» */
+function paintUpdate(root = document) {
+  const U = window.HexaUpdate || {};
+  root.querySelectorAll(".ver-chip").forEach((c) => { c.textContent = U.version ? "نسخة " + U.version : ""; c.style.display = U.version ? "" : "none"; });
+  root.querySelectorAll(".upd-btn").forEach((b) => {
+    const has = !!(U.desk || U.site);
+    b.classList.toggle("has", has || !!U.updating);
+    b.disabled = !has || !!U.updating;
+    b.textContent = U.updating ? "⏳ بيتحدّث…" : U.desk ? "⬆ حدّث (" + U.desk + ")" : U.site ? "⬆ حدّث" : "✓ مفيش تحديث";
+    b.title = U.updating ? "البرنامج هيقفل ويفتح لوحده" : has ? "اضغط عشان تاخد آخر نسخة" : "إنت على آخر نسخة";
+  });
+}
+window.addEventListener("hexa-update", () => paintUpdate());
