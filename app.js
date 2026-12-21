@@ -477,7 +477,12 @@ function paintUpdate(root = document) {
     const has = !!(U.desk || U.site);
     b.classList.toggle("has", has || !!U.updating);
     b.disabled = !has || !!U.updating;
-    b.textContent = U.updating ? "⏳ بيتحدّث…" : U.desk ? "⬆ حدّث (" + U.desk + ")" : U.site ? "⬆ حدّث" : "✓ مفيش تحديث";
+    const pc = U.updating && U.progress >= 0 ? Math.min(100, Math.max(1, U.progress)) : -1;
+    b.classList.toggle("prog", pc >= 0);
+    if (pc >= 0) { // the download bar: fills from 1% to 100%
+      b.replaceChildren(el("span", { class: "upd-fill", style: { width: pc + "%" } }),
+        el("span", { class: "upd-txt", text: pc >= 100 ? "✓ نزل · بيتسطب وهيفتح لوحده" : "بينزّل التحديث " + pc + "%" + (U.total ? " · " + Math.round(U.got) + " من " + Math.round(U.total) + " ميجا" : "") }));
+    } else b.textContent = U.updating ? "⏳ بيتحدّث…" : U.desk ? "⬆ حدّث (" + U.desk + ")" : U.site ? "⬆ حدّث" : "✓ مفيش تحديث";
     b.title = U.updating ? "البرنامج هيقفل ويفتح لوحده" : has ? "اضغط عشان تاخد آخر نسخة" : "إنت على آخر نسخة";
   });
 }

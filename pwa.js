@@ -35,7 +35,7 @@ window.HexaUpdate = { version: "", site: false, desk: "", updating: false, inApp
   wv.addEventListener("message", (e) => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m?.type !== "desktop") return;
-    Object.assign(window.HexaUpdate, { version: m.version || "", desk: m.update || "", updating: !!m.updating });
+    Object.assign(window.HexaUpdate, { version: m.version || "", desk: m.update || "", updating: !!m.updating, progress: m.progress ?? -1, got: m.got || 0, total: m.total || 0 });
     window.HexaUpdate.changed();
   });
   wv.postMessage("hello");

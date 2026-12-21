@@ -418,6 +418,88 @@ const LogView = {
       ...ch.flatMap(([k, c]) => this.sentence(k, c)),
       d.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + d.text + (d.by && d.by !== r.name ? " (بتاع " + d.by + ")" : "") }) : null,
       !ch.length && d.do ? el("div", { class: "hist-c muted", dir: "auto", text: d.do }) : null,
-      d.note ? el("div", { class: "hist-c muted", dir: "auto", text: "📝 " + d.note }) : null);
+      d.note ? el("div", { class: "hist-c muted", dir: "auto", text: "📝 " + d.note }) : null,
+      this.canUndo(r) ? el("div", { class: "hist-undo" }, el("button", { class: "btn-plain", title: "رجّع اللي اتعمل في الكارت ده زي ما كان", text: "↶ رجّع التعديل ده", onclick: (e) => { e.stopPropagation(); this.undo(r, e.currentTarget); } })) : null);
+  },
+  canUndo(r) {
+    const d = this.det(r); if (!d.id || d.back) return false;
+    return r.action === "إضافة" || r.action === "حذف" || r.action === "استرجاع" || (r.action === "تعديل" && Object.keys(d.changes || {}).length > 0);
+  },
+  // the old text value back into the shape the field needs
+  valueOf(cur, from, k, to) {
+    const t = cur?.type, s = String(from ?? "").trim(), list = (v) => String(v ?? "").split(/,\s*/).map((x) => x.trim()).filter(Boolean);
+    const txt = (v) => (v ? [{ type: "text", text: { content: v } }] : []);
+    switch (t) {
+      case "title": return { title: txt(s) };
+      case "rich_text": return { rich_text: txt(s) };
+      case "number": return { number: s === "" ? null : Number(s) };
+      case "checkbox": return { checkbox: s === "✓" };
+      case "select": return { select: s ? { name: s } : null };
+      case "status": return s ? { status: { name: s } } : null;
+      case "multi_select": return { multi_select: list(s).map((name) => ({ name })) };
+      case "date": return { date: s ? { start: s, end: cur.date?.end && cur.date.start === to ? cur.date.end : null } : null };
+      case "url": case "email": case "phone_number": return { [t]: s || null };
+      case "relation": { // only undo what this card did: put back what was taken out, take out what was put in
+        const was = list(from), now = list(to), have = (cur.relation || []).map((x) => x.id);
+        const norm = (x) => x.replace(/-/g, "");
+        const add = was.filter((x) => !now.includes(x)), del = now.filter((x) => !was.includes(x)).map(norm);
+        const out = have.filter((x) => !del.includes(norm(x)));
+        for (const x of add) if (!out.some((y) => norm(y) === norm(x))) out.push(x);
+        return { relation: out.map((id) => ({ id })) };
+      }
+    }
+    return undefined; // formulas / rollups / people: can't be set by hand
+  },
+  shown(cur) { // the field's value now, as the log writes it
+    if (!cur) return ""; const x = cur[cur.type];
+    switch (cur.type) {
+      case "title": case "rich_text": return (x || []).map((t) => t.plain_text ?? t.text?.content ?? "").join("");
+      case "number": return x == null ? "" : String(x);
+      case "checkbox": return x ? "✓" : "";
+      case "select": case "status": return x?.name || "";
+      case "multi_select": return (x || []).map((o) => o.name).join(", ");
+      case "date": return x?.start || "";
+      case "url": case "email": case "phone_number": return x || "";
+    }
+    return null;
+  },
+  async undo(r, btn) {
+    const d = this.det(r);
+    btn.disabled = true; const label = btn.textContent; btn.textContent = "بيرجّع…";
+    try {
+      if (r.action === "إضافة" && !Object.keys(d.changes || {}).length || r.action === "استرجاع") {
+        if (!confirm("الصفحة دي هتتنقل للزبالة (وتقدر ترجّعها من Trash). موافق؟")) throw 0;
+        await API.update(d.id, { in_trash: true });
+      } else if (r.action === "حذف") {
+        await API.update(d.id, { in_trash: false });
+      } else if (r.action === "إضافة") { // a grouped «عمل صفحة جديدة» card: undoing it = the page goes to the trash
+        if (!confirm("الكارت ده هو عمل الصفحة نفسها. ترجيعه = الصفحة تتنقل للزبالة (وتقدر ترجّعها من Trash). موافق؟")) throw 0;
+        await API.update(d.id, { in_trash: true });
+      } else {
+        const pg = await API.page(d.id), props = {}, later = [], skip = [];
+        for (const [k, c] of Object.entries(d.changes || {})) {
+          const cur = pg.properties?.[k]; if (!cur) { skip.push(k); continue; }
+          const v = this.valueOf(cur, c.from, k, c.to); if (v === undefined) { skip.push(k); continue; }
+          const now = this.shown(cur); if (now !== null && cur.type !== "relation" && now !== String(c.to ?? "")) later.push(k);
+          if (v !== null) props[k] = v;
+        }
+        if (later.length && !confirm("خلي بالك: الخانات دي اتعدلت تاني بعد الكارت ده: " + later.join("، ") + "\nلو رجّعت، هترجع للقيمة القديمة اللي في الكارت. موافق؟")) throw 0;
+        if (!Object.keys(props).length) { toast("مفيش حاجة تترجّع هنا" + (skip.length ? " (" + skip.join("، ") + " بتتحسب لوحدها)" : ""), true); throw 0; }
+        await API.update(d.id, { properties: props });
+        if (skip.length) toast("رجّعت كل حاجة ما عدا: " + skip.join("، "));
+      }
+      // the same button now cancels the undo (in case it was pressed by mistake)
+      const inv = { name: r.name, at: r.at, action: r.action === "حذف" ? "استرجاع" : r.action === "تعديل" ? "تعديل" : "حذف", undone: !r.undone,
+        detail: { id: d.id, table: d.table, title: d.title, changes: Object.fromEntries(Object.entries(d.changes || {}).map(([k, c]) => [k, { from: c.to, to: c.from }])) } };
+      if (r.action === "إضافة" || r.action === "استرجاع") inv.detail.changes = {};
+      const nb = el("button", { class: "btn-plain" + (inv.undone ? " undone" : ""), title: inv.undone ? "لو رجّعت بالغلط: يرجّع الحاجة زي ما كانت قبل ما تدوس" : "رجّع التعديل تاني",
+        text: inv.undone ? "↷ إلغي الترجيع" : "↶ رجّع التعديل ده", onclick: (e) => { e.stopPropagation(); this.undo(inv, nb); } });
+      btn.replaceWith(nb);
+      if (!document.querySelector(".toast")) toast(inv.undone ? "اترجّع زي ما كان ✓ — لو بالغلط دوس «إلغي الترجيع»" : "اتلغى الترجيع ✓");
+      try { App.view?.load?.(); } catch {}
+    } catch (e) {
+      btn.disabled = false; btn.textContent = label;
+      if (e) toast(e.message || String(e), true);
+    }
   },
 };
