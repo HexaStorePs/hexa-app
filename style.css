@@ -555,3 +555,12 @@ html, body, .sidebar, .main, .peek, .pop, .tbl td, .tbl th { transition: backgro
 .dp-toggle.on::after { transform: translateX(12px); }
 /* window in the background (tray, another tab): no motion, everything shows in its final place at once */
 html.still *, html.still *::before, html.still *::after { animation: none !important; transition: none !important; }
+/* customer invoice preview */
+.inv-box { width: min(640px, calc(100vw - 24px)) !important; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 40px); }
+.inv-frame { width: 100%; height: min(620px, 62vh); border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.inv-opt { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.inv-note { height: 32px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; font: inherit; background: var(--bg2); color: var(--text); }
+.inv-box { top: 4vh !important; padding-bottom: 12px; }
+.inv-box > .inv-frame, .inv-box > .inv-opt, .inv-box > .inv-note { margin: 0 14px; width: calc(100% - 28px); }
+.inv-box .fx-bottom { flex: none; align-items: center; gap: 10px; padding: 0 14px; }
+.rel-x { width: 22px; height: 22px; font-size: 16px; color: var(--text3); } .rel-x:hover { background: var(--red-bg, rgba(235,87,87,.12)); color: var(--red); }

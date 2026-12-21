@@ -212,9 +212,10 @@ function relationEditor(anchor, v, sp, save, openPage) {
   const input = el("input", { class: "search-in", placeholder: "دوّر على صفحة في " + (info?.title || "الجدول"), dir: "auto" });
   const cur = el("div"), list = el("div");
   let timer = 0, seq = 0;
-  const row = (id, title, icon, isOn) => el("div", { class: "menu-item", onclick: () => toggle(id) },
+  // like Notion: a click on a linked page opens it; unlinking needs the − button, so one stray click can't drop a link
+  const row = (id, title, icon, isOn) => el("div", { class: "menu-item", title: isOn ? "افتح الصفحة" : "اربط", onclick: () => { if (isOn) { if (openPage) { Pop.close(); openPage(id); } } else toggle(id); } },
     el("span", { class: "mi" }, iconEl(icon)), el("span", { dir: "auto", style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" }, text: title || "Untitled" }),
-    isOn ? el("span", { class: "muted", text: "−" }) : el("span", { class: "muted", text: "+" }));
+    isOn ? el("button", { class: "icon-btn rel-x", title: "شيل الربط", text: "−", onclick: (e) => { e.stopPropagation(); toggle(id); } }) : el("span", { class: "muted", text: "+" }));
   const drawCur = () => {
     cur.replaceChildren();
     if (chosen.length) { cur.append(el("div", { class: "menu-label", text: "مربوط" })); for (const id of chosen) { const t = API.titles.get(id); cur.append(row(id, t?.title, t?.icon, true)); } cur.append(el("div", { class: "menu-sep" })); }

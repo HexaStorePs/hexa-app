@@ -31,6 +31,7 @@ class PageView {
       const dbId = this.page.parent?.database_id;
       this.db = dbId ? await API.schema(dbId) : null;
       this.dbId = dbId;
+      if (Invoice.isOrders(dbId)) top.insertBefore(el("button", { class: "top-btn", text: "🧾 فاتورة", title: "فاتورة للزبون", onclick: () => Invoice.open(this.page) }), top.lastChild);
       this.nav.setPageHash(this.id);
       this.draw();
       this.loadBlocks();
@@ -48,6 +49,7 @@ class PageView {
     Pop.menu(anchor, [
       { icon: "⧉", text: "انسخ اللينك", run: () => { navigator.clipboard.writeText(location.href.split("#")[0] + "#p=" + hexId(this.id)); toast("اتنسخ"); } },
       { icon: "⟳", text: "حمّل تاني", run: () => this.reload() },
+      ...(Invoice.isOrders(this.dbId) ? [{ icon: "🧾", text: "فاتورة للزبون (PDF)", run: () => Invoice.open(this.page) }] : []),
       "-",
       { icon: "🗑", text: "امسح الصفحة", danger: true, run: async () => { try { const p = await API.update(this.id, { in_trash: true }); this.onChange && this.onChange(p); toast("اتنقلت للزبالة"); App.refreshCounts(); this.close(); } catch (e) { toast(e.message, true); } } },
     ]);
