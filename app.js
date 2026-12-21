@@ -135,11 +135,11 @@ const App = {
   accountMenu(anchor) {
     const u = API.user || {};
     Pop.menu(anchor, [
-      { label: `${u.name || ""} · ${({ admin: "صاحب السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
+      { label: `${u.name || ""} · ${({ admin: "ماسك السيستم", partner: "شريك", employee: "موظف" })[u.role] || ""}` },
       { icon: "⟳", text: "حمّل تاني", run: () => this.start() },
       { icon: "⇤", text: "اقفل/افتح الشريط الجانبي", run: () => this.toggleSide() },
       { icon: Theme.get() === "dark" ? "☀" : "☾", text: Theme.get() === "dark" ? "الوضع الفاتح" : "الوضع الغامق (Dark mode)", run: () => this.flipTheme() },
-      ...(u.role === "admin" ? [{ icon: "➕", text: "دعوة شخص جديد", sub: [["partner", "شريك"], ["employee", "موظف"], ["admin", "صاحب سيستم"]].map(([r, l]) => ({ icon: "", text: l, run: () => this.invite(r, l) })) }] : []),
+      ...(u.role === "admin" ? [{ icon: "➕", text: "دعوة شخص جديد", sub: [["partner", "شريك"], ["employee", "موظف"], ["admin", "ماسك السيستم"]].map(([r, l]) => ({ icon: "", text: l, run: () => this.invite(r, l) })) }] : []),
       "-",
       { icon: "⎋", text: "اخرج", danger: true, run: () => API.logout() },
     ], { width: 260 });
