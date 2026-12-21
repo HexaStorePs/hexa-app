@@ -321,7 +321,8 @@ class TableView {
       } else cell.append(...valueNodes(v, sp, (id) => this.nav.openPage(id)));
       if (this.st.wrapCols?.[n]) cell.classList.add("wrapc");
       const td = el("td", {}, cell);
-      if (sp.type === "title") td.append(el("button", { class: "open-btn", onclick: (e) => { e.stopPropagation(); this.nav.openPage(r.id, this.dbId); } }, "⤢ OPEN"));
+      // OPEN on the first column (Notion shows it by the name you see first, e.g. «Orders» in PS ORDERS)
+      if (n === cols[0]) td.append(el("button", { class: "open-btn", onclick: (e) => { e.stopPropagation(); this.nav.openPage(r.id, this.dbId); } }, "⤢ OPEN"));
       const ct = sp.type === "number" ? "" : copyText(v); // copy button on text cells (Password, ids...)
       if (ct) { td.classList.add("has-copy"); td.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(ct); toast("اتنسخ"); } })); }
       if (!READONLY.has(sp.type)) td.addEventListener("click", (e) => {

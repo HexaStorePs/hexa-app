@@ -97,7 +97,8 @@ const API = {
     this.titles.set(p.id, { title: plainText(t?.title), icon: p.icon, db: p.parent?.database_id });
   },
   async resolveTitles(ids) {
-    const need = [...new Set(ids)].filter((id) => !this.titles.has(id));
+    // also the ones only known from a search (name without icon), so the icon shows like Notion's
+    const need = [...new Set(ids)].filter((id) => !this.titles.has(id) || this.titles.get(id).icon === undefined);
     for (let i = 0; i < need.length; i += 400) {
       const j = await this.call("POST", "/hexa/titles", { ids: need.slice(i, i + 400) });
       for (const id of need.slice(i, i + 400)) this.titles.set(id, j.titles[id] || { title: "", missing: true });
