@@ -77,7 +77,7 @@ function optColor(sp, name) { const o = (sp?.select?.options || sp?.multi_select
 /* ---------------------------------------------------------------- showing a value */
 function relEl(id, openPage) {
   const t = API.titles.get(id);
-  const a = el("span", { class: "rel", onclick: (e) => { e.stopPropagation(); openPage && openPage(id); } },
+  const a = el("span", { class: "rel", "data-href": "p=" + hexId(id), onclick: (e) => { e.stopPropagation(); openPage && openPage(id); } },
     el("span", { class: "ri" }, iconEl(t?.icon)), el("span", { class: "t", dir: "auto", text: t ? (t.title || "Untitled") : "…" }));
   return a;
 }

@@ -307,7 +307,7 @@ class TableView {
     if (!rows.length && !this.loadSeqBusy) this.wrapEl.insertBefore(el("div", { class: "empty-note", text: this.rows.length ? "مفيش نتايج للبحث ده" : "مفيش صفوف" }), add);
   }
   rowEl(r, cols) {
-    const tr = el("tr", { "data-id": r.id });
+    const tr = el("tr", { "data-id": r.id, "data-href": "db=" + hexId(this.dbId) + "&p=" + hexId(r.id) });
     tr.addEventListener("contextmenu", (e) => { e.preventDefault(); this.rowMenu({ left: e.clientX, top: e.clientY, right: e.clientX, bottom: e.clientY, width: 0 }, r); });
     for (const n of cols) {
       const sp = this.props[n], v = r.properties[n];

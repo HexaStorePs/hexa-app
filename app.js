@@ -56,7 +56,9 @@ const App = {
     this.side = el("div", { class: "sidebar" + (phone || localStorage.getItem("hexa.ws.side") === "0" ? " closed" : "") });
     this.sideShade = el("div", { class: "side-shade", onclick: () => this.toggleSide(true) });
     this.main = el("div", { class: "main" });
-    this.root.replaceChildren(this.side, this.sideShade, this.main);
+    this.tabBar = el("div", { class: "tabbar" });
+    this.root.replaceChildren(this.side, this.sideShade, el("div", { class: "main-col" }, this.tabBar, this.main));
+    Tabs.init();
     this.drawSide();
   },
   drawSide() {
@@ -65,7 +67,7 @@ const App = {
     const favs = Favs.all();
     if (favs.length) { // Notion's "Favorites" section, above the workspace
       list.append(el("div", { class: "side-head", text: "Favorites" }));
-      for (const f of favs) list.append(el("div", { class: "side-item" + (this.peek && hexId(this.peek.id) === hexId(f.id) ? " active" : ""), title: f.title, style: { paddingLeft: "8px" },
+      for (const f of favs) list.append(el("div", { class: "side-item" + (this.peek && hexId(this.peek.id) === hexId(f.id) ? " active" : ""), title: f.title, "data-href": (f.db ? "db=" : "p=") + hexId(f.id), style: { paddingLeft: "8px" },
         onclick: () => (f.db ? this.go("db", f.id) : this.openPage(f.id, { full: true })) },
         el("span", { class: "side-arrow" }), el("span", { class: "ico" }, iconEl(f.icon, f.db ? "🗂️" : "📄")), el("span", { class: "lbl", dir: "auto", text: f.title || "Untitled" }),
         el("span", { class: "fav-x", title: "شيل من المفضلة", text: "✕", onclick: (e) => { e.stopPropagation(); Favs.toggle(f); this.drawSide(); } })));
@@ -94,7 +96,7 @@ const App = {
       const box = el("div");
       const kidBox = el("div", { class: "side-kids", style: { display: open ? "" : "none" } });
       const arrow = kids.length ? el("span", { class: "side-arrow" + (open ? " open" : ""), text: "▶", onclick: (e) => { e.stopPropagation(); open = !open; localStorage.setItem(openK, open ? "1" : "0"); kidBox.style.display = open ? "" : "none"; arrow.classList.toggle("open", open); } }) : el("span", { class: "side-arrow none" });
-      const row = el("div", { class: "side-item" + (active ? " active" : ""), title: n.title, style: { paddingLeft: 8 + depth * 14 + "px" },
+      const row = el("div", { class: "side-item" + (active ? " active" : ""), title: n.title, "data-href": n.virtual ? null : n.kind === "db" ? "db=" + hexId(n.id) : "p=" + hexId(n.id), style: { paddingLeft: 8 + depth * 14 + "px" },
         onclick: () => (n.kind === "db" ? this.go("db", n.id) : n.virtual ? arrow.click() : this.openPage(n.id, { full: true })) },
         arrow, el("span", { class: "ico" }, iconEl(n.icon, n.kind === "db" ? "🗂️" : "📄")), el("span", { class: "lbl", dir: "auto", text: n.title || "Untitled" }), n.kind === "db" ? el("span", { class: "cnt", text: n.count }) : null);
       // drag up or down among the items at the same level
@@ -184,6 +186,8 @@ const App = {
     else if (db) this.showDb(db);
     else if (!this.view || !p) this.showHome();
     if (p && (!this.peek || hexId(this.peek.id) !== p)) this.openPage(p);
+    if (!p && this.peek) this.peek.close();
+    Tabs.here();
   },
   async showDb(id) {
     const info = API.dbInfo(id); if (!info) return this.showHome();
@@ -200,7 +204,7 @@ const App = {
     document.title = "Hexa System";
     const ws = API.ws, u = API.user || {};
     const grid = el("div", { class: "home-grid", style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "12px", marginTop: "20px" } });
-    for (const d of ws.databases) grid.append(el("div", { class: "side-item", style: { height: "auto", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px", margin: 0, display: "block" }, onclick: () => this.go("db", d.id) },
+    for (const d of ws.databases) grid.append(el("div", { class: "side-item", "data-href": "db=" + hexId(d.id), style: { height: "auto", padding: "14px", border: "1px solid var(--line)", borderRadius: "8px", margin: 0, display: "block" }, onclick: () => this.go("db", d.id) },
       el("div", { class: "home-ic" }, iconEl(d.icon, "🗂️")), el("div", { dir: "auto", style: { fontWeight: 600, color: "var(--text)", marginTop: "6px" }, text: d.title }), el("div", { class: "muted", style: { fontSize: "12px" }, text: d.count + " صفحة" })));
     const recent = el("div", { style: { marginTop: "30px" } }, el("div", { class: "menu-label", style: { padding: "0 0 6px" }, text: "آخر حاجات اتعدلت" }));
     this.main.replaceChildren(this.topbar([{ text: "Home" }]), el("div", { class: "scroller" }, el("div", { class: "db-head", style: { paddingBottom: "80px" } },
@@ -251,6 +255,7 @@ const App = {
     const pv = new PageView(id, this, { full, onChange: (p) => { if (this.view instanceof TableView) this.view.replaceRow(p); } });
     this.peek = pv;
     await pv.open();
+    Tabs.draw(); // the tab shows the page's name once it's known
   },
   setPageHash(id) { const params = new URLSearchParams(location.hash.slice(1)); params.set("p", hexId(id)); history.replaceState(null, "", "#" + params.toString()); },
   pageClosed(pv) {
@@ -284,7 +289,7 @@ const App = {
         list.append(el("div", { class: "qf-head" }, iconEl(info?.icon, "🗂️"), el("span", { dir: "auto", text: (info?.title || "صفحات") + (k === here ? " · هنا" : "") }), el("span", { class: "qf-n", text: String(rows.length) })));
         for (const r of rows) {
           const idx = i++;
-          list.append(el("div", { class: "menu-item qf-item" + (idx === hl ? " hl" : ""), onclick: () => { Pop.close(); this.openPage(r.id); } },
+          list.append(el("div", { class: "menu-item qf-item" + (idx === hl ? " hl" : ""), "data-href": (r.db ? "db=" + hexId(r.db) + "&" : "") + "p=" + hexId(r.id), onclick: () => { Pop.close(); this.openPage(r.id); } },
             el("span", { class: "mi" }, iconEl(r.icon || info?.icon, "📄")),
             el("div", { class: "qf-txt" }, el("div", { dir: "auto", class: "qf-t", text: r.title || "Untitled" }), el("div", { class: "qf-p", dir: "auto", text: info?.title || "" }))));
         }
@@ -311,3 +316,68 @@ document.addEventListener("keydown", (e) => {
   if ((e.ctrlKey || e.metaKey) && e.key === "\\") { e.preventDefault(); App.toggleSide(); }
 });
 App.start();
+
+
+/* ---------------------------------------------------------- tabs, like Notion's desktop app
+   each tab remembers where it is (the address after #); wheel click or Ctrl+click opens a new one */
+const Tabs = {
+  list: [], i: 0,
+  key() { return "hexa.ws.tabs." + (API.user?.name || ""); },
+  init() {
+    try { const s = JSON.parse(localStorage.getItem(this.key()) || "null"); if (s?.list?.length) { this.list = s.list; this.i = Math.min(s.i || 0, s.list.length - 1); } } catch {}
+    if (!this.list.length) this.list = [{ hash: location.hash.slice(1) }];
+    else this.list[this.i].hash = location.hash.slice(1) || this.list[this.i].hash;
+    if (location.hash.slice(1) !== this.list[this.i].hash) history.replaceState(null, "", "#" + this.list[this.i].hash);
+    this.draw();
+  },
+  save() { localStorage.setItem(this.key(), JSON.stringify({ list: this.list.map((t) => ({ hash: t.hash })), i: this.i })); },
+  here() { if (!this.list.length) return; this.list[this.i].hash = location.hash.slice(1); this.save(); this.draw(); },
+  label(hash) {
+    const q = new URLSearchParams(hash), p = q.get("p"), db = q.get("db");
+    if (p) { const t = API.titles.get(p) || [...API.titles.entries()].find(([k]) => hexId(k) === p)?.[1]; if (t) return { text: t.title || "Untitled", icon: t.icon }; }
+    if (hash === "trash") return { text: "Trash", icon: { type: "emoji", emoji: "🗑" } };
+    if (db) { const d = API.dbInfo(db); if (d) return { text: d.title, icon: d.icon }; }
+    return p ? { text: "…" } : { text: "Home", icon: { type: "emoji", emoji: "🏠" } };
+  },
+  draw() {
+    const bar = App.tabBar; if (!bar) return;
+    bar.replaceChildren(...this.list.map((t, j) => {
+      const l = this.label(t.hash);
+      const tab = el("div", { class: "tab" + (j === this.i ? " on" : ""), title: l.text, onclick: () => this.go(j),
+        onauxclick: (e) => { if (e.button === 1) { e.preventDefault(); this.close(j); } } },
+        el("span", { class: "tab-ic" }, iconEl(l.icon, "📄")), el("span", { class: "tab-t", dir: "auto", text: l.text }),
+        el("span", { class: "tab-x", title: "اقفل التاب", text: "✕", onclick: (e) => { e.stopPropagation(); this.close(j); } }));
+      tab.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+      return tab;
+    }), el("button", { class: "tab-add", title: "تاب جديد (Ctrl+T)", text: "+", onclick: () => this.open("") }));
+    bar.querySelector(".tab.on")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  },
+  go(j) {
+    if (j === this.i && location.hash.slice(1) === this.list[j].hash) return;
+    this.i = j; this.save();
+    const h = this.list[j].hash;
+    if (location.hash.slice(1) === h) App.route(); else location.hash = h; // hashchange -> route
+    this.draw();
+  },
+  open(hash) { this.list.splice(this.i + 1, 0, { hash }); this.go(this.i + 1); if (!hash) App.route(); },
+  close(j) {
+    this.list.splice(j, 1);
+    if (!this.list.length) this.list = [{ hash: "" }];
+    if (j < this.i) this.i--;
+    this.i = Math.max(0, Math.min(this.i, this.list.length - 1));
+    const h = this.list[this.i].hash; this.save();
+    if (location.hash.slice(1) === h) { App.route(); this.draw(); } else location.hash = h;
+  },
+};
+// wheel click / Ctrl+click on anything that opens a page or a table -> new tab (the page stays where it is)
+const newTabTarget = (e) => e.target.closest?.("[data-href]")?.getAttribute("data-href");
+document.addEventListener("mousedown", (e) => { if (e.button === 1 && newTabTarget(e)) e.preventDefault(); }, true); // no auto-scroll circle
+document.addEventListener("auxclick", (e) => { if (e.button !== 1) return; const h = newTabTarget(e); if (!h || e.target.closest(".tab")) return; e.preventDefault(); e.stopPropagation(); Pop.close?.(); Tabs.open(h); }, true);
+document.addEventListener("click", (e) => { if (!(e.ctrlKey || e.metaKey)) return; const h = newTabTarget(e); if (!h) return; e.preventDefault(); e.stopPropagation(); Pop.close?.(); Tabs.open(h); }, true);
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || !App.tabBar) return;
+  const k = e.key.toLowerCase();
+  if (k === "t") { e.preventDefault(); Tabs.open(""); }
+  else if (k === "w" && Tabs.list.length > 1) { e.preventDefault(); Tabs.close(Tabs.i); }
+  else if (e.key === "Tab") { e.preventDefault(); Tabs.go((Tabs.i + (e.shiftKey ? -1 : 1) + Tabs.list.length) % Tabs.list.length); }
+});
