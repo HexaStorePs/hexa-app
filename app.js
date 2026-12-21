@@ -238,7 +238,7 @@ const App = {
       if (reset) list.replaceChildren();
       if (reset && !rows.length) list.append(el("div", { class: "menu-label", text: "مفيش حاجة بالكلام ده." }));
       let day = list.lastElementChild?.dataset?.day || "";
-      for (const r of rows) {
+      for (const r of LogView.group(rows)) {
         const d = new Date(r.at).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
         if (d !== day) { day = d; list.append(el("div", { class: "log-day", "data-day": d, text: d })); }
         const it = LogView.item(r, { page: true }); it.dataset.day = d; list.append(it);
@@ -443,7 +443,7 @@ const LogPanel = {
       if (reset) list.replaceChildren();
       if (reset && !rows.length) list.append(el("div", { class: "menu-label", text: search.value.trim() ? "مفيش حاجة بالكلام ده." : "مفيش تعديلات متسجلة هنا لسه." }));
       let day = list.lastElementChild?.dataset?.day || "";
-      for (const r of rows) {
+      for (const r of LogView.group(rows)) {
         const d = new Date(r.at).toLocaleDateString("en-GB", { timeZone: "Africa/Cairo", weekday: "long", day: "2-digit", month: "2-digit", year: "numeric" });
         if (d !== day) { day = d; list.append(el("div", { class: "log-day", "data-day": d, text: d })); }
         const it = LogView.item(r, { page: !o.page }); it.dataset.day = d; list.append(it);

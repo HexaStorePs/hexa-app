@@ -186,7 +186,7 @@ class PageView {
     await LogView.resolve(rows);
     const list = el("div", { class: "hist" });
     if (!rows.length) list.append(el("div", { class: "menu-label", text: "مفيش تعديلات متسجلة على الصفحة دي لسه (السجل بدأ من يوم ما اشتغل السيستم الجديد)." }));
-    for (const r of rows) list.append(LogView.item(r));
+    for (const r of LogView.group(rows)) list.append(LogView.item(r));
     Pop.open(anchor, el("div", {}, el("div", { class: "menu-label", text: "🕘 سجل التعديلات" }), list), { width: 380 });
   }
 
@@ -381,15 +381,40 @@ const LogView = {
     if (!to.length) return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag del", text: "－ مسح" }), q(this.nice(c.from)), " من خانة ", field)];
     return [el("div", { class: "hist-c" }, el("span", { class: "hist-tag", text: "✎ غيّر" }), "خانة ", field, " من ", el("s", { dir: "auto", text: this.nice(c.from) }), " لـ ", q(this.nice(c.to)))];
   },
+  // one person working on one page for a few minutes = one card («عمل صفحة جديدة … من INSTA PAY:Khorb لـ HEXA، 1500 في تحويلات»)
+  group(rows, gapMin = 10) {
+    const out = []; let g = null;
+    for (const r of rows) { // newest first
+      const d = this.det(r), joinable = (r.action === "إضافة" || r.action === "تعديل") && d.id;
+      if (g && joinable && g.name === r.name && g.id === d.id && new Date(g.last).getTime() - new Date(r.at).getTime() <= gapMin * 60000) { g.rows.push(r); g.last = r.at; continue; }
+      g = joinable ? { name: r.name, id: d.id, last: r.at, rows: [r] } : null;
+      out.push(g || { rows: [r] });
+    }
+    return out.map((x) => {
+      if (x.rows.length === 1 && x.rows[0].action !== "إضافة") return x.rows[0];
+      const old = [...x.rows].reverse(), first = old[0], newest = x.rows[0], changes = {};
+      const made = old.some((r) => r.action === "إضافة");
+      for (const r of old) {
+        const d = this.det(r);
+        if (r.action === "إضافة") for (const [k, v] of Object.entries(d.values || {})) changes[k] = { from: "", to: v };
+        for (const [k, c] of Object.entries(d.changes || {})) changes[k] = changes[k] ? { from: changes[k].from, to: c.to } : { from: c.from, to: c.to };
+      }
+      for (const k of Object.keys(changes)) if (String(changes[k].from ?? "") === String(changes[k].to ?? "")) delete changes[k];
+      const fd = this.det(first), title = [...x.rows].map((r) => this.det(r).title).find(Boolean) || "";
+      return { at: newest.at, name: newest.name, nick: newest.nick, action: made ? "إضافة" : "تعديل", merged: x.rows.length,
+        detail: { id: fd.id, table: fd.table, title, changes, back: !made && !Object.keys(changes).length } };
+    });
+  },
   // o.page: show which page (and table) it was, clickable
   item(r, o = {}) {
     const d = this.det(r), ch = Object.entries(d.changes || {});
-    const pageName = d.title || (d.id ? this.title(d.id) : "");
+    const pageName = d.title || (d.id ? this.title(d.id) : "") || (d.id ? "صفحة من غير اسم" : "");
     const where = o.page && (pageName || d.table) ? el("div", { class: "hist-where", "data-href": d.id ? "p=" + hexId(d.id) : null, onclick: d.id ? () => App.openPage(d.id) : null },
-      d.table ? el("span", { class: "hist-k", dir: "auto", text: d.table }) : null, pageName ? el("span", { class: "hist-p", dir: "auto", text: pageName }) : null) : null;
+      pageName ? el("span", { class: "hist-p", dir: "auto", text: "📄 " + pageName }) : null) : null;
     return el("div", { class: "hist-i" },
-      el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { class: "muted", text: this.WHAT[r.action] || r.action }), el("span", { class: "muted hist-t", text: this.when(r.at) })),
+      el("div", { class: "hist-h" }, el("b", { text: r.nick || r.name }), el("span", { class: "muted", text: r.action === "إضافة" ? "عمل صفحة جديدة" + (d.table ? " في " + d.table : "") : r.action === "تعديل" && d.table && o.page ? "عدّل في " + d.table : (r.action === "حذف" || r.action === "استرجاع") && d.table ? (this.WHAT[r.action] + " من " + d.table) : this.WHAT[r.action] || r.action }), el("span", { class: "muted hist-t", text: this.when(r.at) })),
       where,
+      d.back ? el("div", { class: "hist-c muted", text: "غيّر حاجات وبعدين رجّعها زي ما كانت." }) : null,
       ...ch.flatMap(([k, c]) => this.sentence(k, c)),
       d.text ? el("div", { class: "hist-c", dir: "auto", text: "💬 " + d.text + (d.by && d.by !== r.name ? " (بتاع " + d.by + ")" : "") }) : null,
       !ch.length && d.do ? el("div", { class: "hist-c muted", dir: "auto", text: d.do }) : null,
