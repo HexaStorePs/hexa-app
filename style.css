@@ -671,3 +671,11 @@ img.avatar { object-fit: cover; }
 .upd-btn.prog .upd-txt { position: relative; direction: rtl; }
 .nbar.dbar .nv { min-width: 84px; white-space: nowrap; }
 .nbar .nb.low div { background: #E03E3E; }
+/* «🎮 مشتري عليه» box on a child / master page */
+.bought { margin: 0 0 18px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: rgba(var(--ink), .02); }
+.bought-h { font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+.bought-i { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 3px 0; }
+.bought-g { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 15px; cursor: pointer; border-bottom: 1px solid rgba(var(--ink), .18); }
+.bought-g:hover { background: var(--hover); }
+.bought-a { font-size: 12px; color: var(--text3); cursor: pointer; }
+.bought-a:hover { color: var(--text2); text-decoration: underline; }

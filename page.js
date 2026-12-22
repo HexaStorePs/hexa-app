@@ -91,9 +91,10 @@ class PageView {
     title.addEventListener("blur", saveTitle);
     page.append(title);
     this.pinEl = el("div", { class: "pinned" });
+    this.boughtEl = el("div", { class: "bought", style: { display: "none" } });
     this.propsEl = el("div", { class: "props" });
     this.commentsEl = el("div", { class: "comments" });
-    page.append(this.pinEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
+    page.append(this.pinEl, this.boughtEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
     this.loadComments();
     this.loadLock(page);
     this.blocksEl = el("div", { class: "blocks" }, el("div", { class: "muted", text: "…" }));
@@ -132,6 +133,7 @@ class PageView {
     const pins = pinned.filter((n) => props[n] && props[n].type !== "title");
     for (const n of pins) this.pinEl.append(el("div", { class: "pin" }, nameEl(n, props[n]), makeVal(n, props[n])));
     this.pinEl.style.display = pins.length ? "" : "none";
+    this.loadBought(p);
     this.propsEl.replaceChildren();
     if (pins.length) this.propsEl.append(el("div", { class: "props-label", text: "Properties" }));
     for (const n of order) {
@@ -191,6 +193,26 @@ class PageView {
   }
 
   /* ---------------------------------------------------------- comments (under the properties, like Notion) */
+  // a child / master: which games it bought (its PS ALL GAMES accounts → their Game), shown under the title
+  async loadBought(p) {
+    const box = this.boughtEl; if (!box) return;
+    const accs = (p.properties?.["PS ALL GAMES"]?.relation || []).map((x) => x.id);
+    if (!accs.length) { box.style.display = "none"; return; }
+    const seq = (this._boughtSeq = (this._boughtSeq || 0) + 1);
+    const items = [];
+    for (const id of accs) {
+      try { const a = await API.page(id); for (const g of a.properties?.Game?.relation || []) items.push({ game: g.id, acc: id }); } catch {}
+    }
+    if (seq !== this._boughtSeq) return;
+    await API.resolveTitles([...items.map((x) => x.game), ...accs]).catch(() => {});
+    const t = (id) => API.titles.get(id) || {};
+    box.replaceChildren(el("div", { class: "bought-h", text: "🎮 مشتري عليه" + (items.length > 1 ? " (" + items.length + ")" : "") }),
+      ...(items.length ? items : accs.map((acc) => ({ acc }))).map((x) => el("div", { class: "bought-i" },
+        x.game ? el("span", { class: "bought-g", "data-href": "p=" + hexId(x.game), onclick: () => this.nav.openPage(x.game) }, t(x.game).icon ? el("span", { class: "pg-ico" }, iconEl(t(x.game).icon)) : null, el("span", { dir: "auto", text: t(x.game).title || "لعبة" }))
+          : el("span", { class: "muted", text: "مفيش لعبة متسجلة على الأكونت ده" }),
+        el("span", { class: "bought-a", "data-href": "p=" + hexId(x.acc), onclick: () => this.nav.openPage(x.acc), dir: "auto", text: "على " + (t(x.acc).title || "الأكونت") }))));
+    box.style.display = "";
+  }
   async loadComments() {
     const box = this.commentsEl; if (!box) return;
     let list = [];
