@@ -193,6 +193,7 @@ const App = {
     if (h === "trash") this.showTrash();
     else if (h === "log") this.showLog();
     else if (db) this.showDb(db);
+    else if (params.get("lv")) this.showLinked(params.get("lv"), params.get("in"), params.get("t") || "");
     else if (!this.view || !p) this.showHome();
     if (p && (!this.peek || hexId(this.peek.id) !== p)) this.openPage(p);
     if (!p && this.peek) this.peek.close();
@@ -207,6 +208,23 @@ const App = {
     this.view = new TableView(info.id, scroller, this);
     document.title = info.title + " · Hexa System";
     try { await this.view.mount(); } catch (e) { scroller.replaceChildren(el("div", { class: "loading", text: e.message })); }
+  },
+  /* a linked database view opened as its own page (Notion: page / Masters) */
+  async showLinked(bid, from, t) {
+    if (this.view?.linkedId === bid) return;
+    this.current = null; this.drawSide();
+    await Views.load();
+    const lk = Views.data?._linked?.[bid], dbId = lk ? lk.db : API.dbInfo(bid) ? bid : null;
+    const icon = linkIcon(t, bid), pt = from ? (API.ws?.pages || []).find((x) => hexId(x.id) === from) || API.titles.get(from) || [...API.titles.entries()].find(([k]) => hexId(k) === from)?.[1] : null;
+    if (from && !pt) API.resolveTitles([from]).then(() => { const x = API.titles.get(from) || [...API.titles.entries()].find(([k]) => hexId(k) === from)?.[1], c = this.main.querySelector(".topbar .crumb"); if (x && c && this.view?.linkedId === bid) c.replaceChildren(...(x.icon ? [iconEl(x.icon)] : []), el("span", { dir: "auto", text: x.title || "Untitled" })); }).catch(() => {});
+    const crumbs = [...(from ? [{ icon: pt?.icon, text: pt?.title || "…", go: () => this.openPage(from, { full: true }) }] : []), { icon, text: t }];
+    const host = el("div", { class: "lv-body" }), scroller = el("div", { class: "scroller" }, el("div", { class: "db-head lv-head" }, el("div", { class: "db-icon" }, iconEl(icon, "🗂️")), el("div", { class: "db-title", dir: "auto", text: t })), host);
+    this.main.replaceChildren(this.topbar(crumbs), scroller);
+    document.title = t + " · Hexa System";
+    if (!dbId) { this.view = { linkedId: bid }; host.append(el("div", { class: "loading", text: "الجدول ده مش موجود" })); return; }
+    this.view = new TableView(dbId, host, this, { view: lk?.view, inline: true });
+    this.view.linkedId = bid;
+    try { await this.view.mount(); } catch (e) { host.replaceChildren(el("div", { class: "loading", text: e.message })); }
   },
   async showHome() {
     this.current = null; this.view = null; this.drawSide();
@@ -381,6 +399,7 @@ const Tabs = {
     if (hash === "trash") return { text: "Trash", icon: { type: "emoji", emoji: "🗑" } };
     if (hash === "log") return { text: "سجل التعديلات", icon: { type: "emoji", emoji: "🕘" } };
     if (db) { const d = API.dbInfo(db); if (d) return { text: d.title, icon: d.icon }; }
+    if (q.get("lv")) return { text: q.get("t") || "…", icon: linkIcon(q.get("t"), q.get("lv")) };
     return p ? { text: "…" } : { text: "Home", icon: { type: "emoji", emoji: "🏠" } };
   },
   draw() {

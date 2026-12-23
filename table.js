@@ -577,6 +577,20 @@ class TableView {
   }
 }
 
+/* a database block inside a page that Notion shows as a link (not inline): clicking opens it as its own page */
+const LINK_ICONS = { Masters: "👨‍💼", Childs: "🧒" };
+function linkDb(b, ctx) {
+  const t = (b.child_database || {}).title || "Untitled", bid = hexId(b.id), from = App.peek?.id ? hexId(App.peek.id) : "";
+  const icon = LINK_ICONS[t.trim()] ? { type: "emoji", emoji: LINK_ICONS[t.trim()] } : API.dbInfo(b.id)?.icon;
+  const href = "lv=" + bid + (from ? "&in=" + from : "") + "&t=" + encodeURIComponent(t);
+  return el("div", { class: "bchild", "data-href": href, onclick: async () => {
+    await Views.load();
+    if (!Views.data?._linked?.[bid] && API.dbInfo(b.id)) return App.go("db", b.id); // the database itself -> its own page
+    location.hash = href;
+  } }, el("span", { class: "pg-ico" }, iconEl(icon, "🗂️")), el("u", { dir: "auto", text: t }));
+}
+function linkIcon(t, bid) { return LINK_ICONS[(t || "").trim()] ? { type: "emoji", emoji: LINK_ICONS[t.trim()] } : API.dbInfo(bid)?.icon; }
+
 /* a database block inside a page (Notion "linked view"): the saved view of that block, or the database itself */
 function inlineDb(b, ctx) {
   const d = b.child_database || {};

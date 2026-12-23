@@ -91,7 +91,7 @@ function viewBlock(b, ctx) {
     }
     case "equation": return el("div", { class: "equation block", text: d.expression || "" });
     case "child_page": return el("div", { class: "bchild", onclick: () => ctx.openPage(b.id) }, el("span", { text: "📄" }), el("u", { dir: "auto", text: d.title || "Untitled" }));
-    case "child_database": return inlineDb(b, ctx);
+    case "child_database": return linkDb(b, ctx);
     case "link_to_page": { const id = d.page_id || d.database_id; const t = el("u", { text: "صفحة" }); API.resolveTitles([id]).then(() => { const x = API.titles.get(id); if (x?.title) t.textContent = x.title; }).catch(() => {}); return el("div", { class: "bchild", onclick: () => ctx.openPage(id) }, el("span", { text: "↗" }), t); }
     case "table": {
       const t = el("table", { class: "btable" });
