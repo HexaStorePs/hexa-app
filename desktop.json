@@ -1,6 +1,6 @@
 {
- "version": "2.1",
- "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v2.1/HEXA.exe",
- "sha256": "81209a250892cc546a4b494e376c08da908e73319081085bb65f68b430ee3f17",
- "notes": "صفحة التشيلد بتبيّن هو مشري عليه لعبة إيه (مربع «مشتري عليه» تحت الاسم)"
+ "version": "2.2",
+ "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v2.2/HEXA.exe",
+ "sha256": "a203ad55fc42b2c16a00798d2a2699c96f3d36659ed871fd1379f6430cd72c10",
+ "notes": "جداول الماسترز والتشيلدات في صفحات الشركا بقت لينكات وبتفتح صفحة لوحدها زي نوشن"
 }
