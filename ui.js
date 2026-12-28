@@ -169,7 +169,7 @@ function openEditor(anchor, page, name, sp, save, openPage) {
   }
   if (type === "date") return dateEditor(anchor, v, save);
   if (type === "select" || type === "status" || type === "multi_select") return selectEditor(anchor, v, name, sp, save);
-  if (type === "relation") return relationEditor(anchor, v, sp, save, openPage);
+  if (type === "relation") return relationEditor(anchor, v, sp, save, openPage, page);
 }
 
 function selectEditor(anchor, v, name, sp, save) {
@@ -204,17 +204,18 @@ function selectEditor(anchor, v, name, sp, save) {
   } });
 }
 
-function relationEditor(anchor, v, sp, save, openPage) {
+function relationEditor(anchor, v, sp, save, openPage, page) {
   const target = sp.relation?.database_id;
   let chosen = (v?.relation || []).map((r) => r.id);
   const start = JSON.stringify(chosen), one = sp.relation?.single_property || false;
   const info = API.dbInfo(target);
+  const self = page && SellMaster.isMasters(page.parent?.database_id) ? SellMaster.kids(page).self : []; // the master itself among its childs
   const input = el("input", { class: "search-in", placeholder: "دوّر على صفحة في " + (info?.title || "الجدول"), dir: "auto" });
   const cur = el("div"), list = el("div");
   let timer = 0, seq = 0;
   // like Notion: a click on a linked page opens it; unlinking needs the − button, so one stray click can't drop a link
   const row = (id, title, icon, isOn) => el("div", { class: "menu-item", title: isOn ? "افتح الصفحة" : "اربط", onclick: () => { if (isOn) { if (openPage) { Pop.close(); openPage(id); } } else toggle(id); } },
-    el("span", { class: "mi" }, iconEl(icon)), el("span", { dir: "auto", style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" }, text: title || "Untitled" }),
+    el("span", { class: "mi" }, iconEl(icon)), el("span", { dir: "auto", style: { flex: 1, overflow: "hidden", textOverflow: "ellipsis" }, text: title || "Untitled" }), self.includes(id) ? el("span", { class: "sm-tag", text: "👨‍💼 ماستر" }) : null,
     isOn ? el("button", { class: "icon-btn rel-x", title: "شيل الربط", text: "−", onclick: (e) => { e.stopPropagation(); toggle(id); } }) : el("span", { class: "muted", text: "+" }));
   const drawCur = () => {
     cur.replaceChildren();

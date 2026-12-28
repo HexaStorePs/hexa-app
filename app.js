@@ -133,7 +133,7 @@ const App = {
         el("div", { class: "side-item" + (location.hash === "#log" ? " active" : ""), "data-href": "log", onclick: () => { location.hash = "log"; } }, el("span", { class: "ico", text: "🕘" }), el("span", { class: "lbl", text: "سجل التعديلات" })),
         el("div", { class: "side-item", "data-href": "trash", onclick: () => this.go("trash") }, el("span", { class: "ico", text: "🗑" }), el("span", { class: "lbl", text: "Trash" }))));
   },
-  async refreshCounts() { try { await API.workspace(true); this.drawSide(); } catch {} },
+  async refreshCounts() { try { await API.workspace(true); this.applyNotionLook(); this.drawSide(); } catch {} },
   accountMenu(anchor) {
     const u = API.user || {};
     Pop.menu(anchor, [

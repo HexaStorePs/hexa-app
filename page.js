@@ -33,6 +33,7 @@ class PageView {
       this.db = dbId ? await API.schema(dbId) : null;
       this.dbId = dbId;
       if (Invoice.isOrders(dbId)) top.insertBefore(el("button", { class: "top-btn", text: "🧾 فاتورة", title: "فاتورة للزبون", onclick: () => Invoice.open(this.page) }), top.lastChild);
+      if (SellMaster.isMasters(dbId)) top.insertBefore(el("button", { class: "top-btn sm-open", text: "🛒 سجّله للبيع", title: "اشتريت على الماستر نفسه وعايز تبيعه", onclick: () => SellMaster.open(this) }), top.lastChild);
       this.nav.setPageHash(this.id);
       this.draw();
       this.loadBlocks();
@@ -91,10 +92,11 @@ class PageView {
     title.addEventListener("blur", saveTitle);
     page.append(title);
     this.pinEl = el("div", { class: "pinned" });
+    this.selfEl = el("div", { class: "sm-note", dir: "rtl", style: { display: "none" }, text: "👨‍💼 ده الماستر نفسه، متسجل هنا عشان يتباع بس. مش تشيلد ومش محسوب من الـ 4." });
     this.boughtEl = el("div", { class: "bought", style: { display: "none" } });
     this.propsEl = el("div", { class: "props" });
     this.commentsEl = el("div", { class: "comments" });
-    page.append(this.pinEl, this.boughtEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
+    page.append(this.selfEl, this.pinEl, this.boughtEl, this.propsEl, this.commentsEl, el("div", { class: "page-sep" }));
     this.loadComments();
     this.loadLock(page);
     this.blocksEl = el("div", { class: "blocks" }, el("div", { class: "muted", text: "…" }));
@@ -119,8 +121,11 @@ class PageView {
     const isEmpty = (v) => !v || valueNodes(v, null).length === 0;
     const makeVal = (n, sp) => {
       const v = p.properties[n], ro = READONLY.has(sp.type);
-      const nodes = valueNodes(v, sp, (id) => this.nav.openPage(id));
+      const kids = n === "childs" && SellMaster.isMasters(this.dbId) ? SellMaster.kids(p) : null; // only what is shown: the editor still gets every link
+      const nodes = valueNodes(kids ? { ...v, relation: kids.real.map((id) => ({ id })) } : v, sp, (id) => this.nav.openPage(id));
       const val = el("div", { class: "prop-val" + (ro ? "" : " edit") }, el("div", { class: "cell" + (nodes.length ? "" : " empty") }, ...(nodes.length ? nodes : [ro ? "" : "Empty"])));
+      if (kids?.self.length) val.firstChild.append(SellMaster.selfLine(kids.self[0], (id) => this.nav.openPage(id)));
+      if (n === "Game Childs" && SellMaster.isMasters(this.dbId)) val.querySelectorAll(".rel").forEach((x) => { if (SellMaster.same(x.querySelector(".t")?.textContent, SellMaster.titleOf(p))) x.append(el("span", { class: "sm-tag", text: "👨‍💼 ماستر" })); });
       const txt = copyText(v);
       if (txt) val.append(el("button", { class: "copy-btn", title: "Copy", text: "⧉", onclick: (e) => { e.stopPropagation(); navigator.clipboard.writeText(txt); toast("اتنسخ"); } }));
       if (sp.type === "rollup" && sp.rollup?.function === "show_original") { val.classList.add("ro-edit"); val.addEventListener("click", (e) => { if (e.target.closest(".rel, a, .copy-btn")) return; editRollup(val, props, this.page, n, async () => { this.page = await API.page(this.id); this.onChange && this.onChange(this.page); this.drawProps(); }, (id) => this.nav.openPage(id)); }); }
@@ -133,6 +138,7 @@ class PageView {
     const pins = pinned.filter((n) => props[n] && props[n].type !== "title");
     for (const n of pins) this.pinEl.append(el("div", { class: "pin" }, nameEl(n, props[n]), makeVal(n, props[n])));
     this.pinEl.style.display = pins.length ? "" : "none";
+    this.selfEl.style.display = SellMaster.isChilds(this.dbId) && SellMaster.isSelf(p) ? "" : "none";
     this.loadBought(p);
     this.propsEl.replaceChildren();
     if (pins.length) this.propsEl.append(el("div", { class: "props-label", text: "Properties" }));
@@ -196,21 +202,26 @@ class PageView {
   // a child / master: which games it bought (its PS ALL GAMES accounts → their Game), shown under the title
   async loadBought(p) {
     const box = this.boughtEl; if (!box) return;
-    const accs = (p.properties?.["PS ALL GAMES"]?.relation || []).map((x) => x.id);
+    let accs = (p.properties?.["PS ALL GAMES"]?.relation || []).map((x) => x.id);
+    if (SellMaster.isMasters(this.dbId)) { // a master: only what was bought on the master itself, not on its childs
+      const all = (p.properties["Game Childs"]?.relation || []).map((x) => x.id);
+      await API.resolveTitles(all).catch(() => {});
+      accs = all.filter((id) => SellMaster.same(API.titles.get(id)?.title, SellMaster.titleOf(p)));
+    }
     if (!accs.length) { box.style.display = "none"; return; }
     const seq = (this._boughtSeq = (this._boughtSeq || 0) + 1);
-    const items = [];
+    const items = [], gone = new Set(); // gone = in the trash
     for (const id of accs) {
-      try { const a = await API.page(id); for (const g of a.properties?.Game?.relation || []) items.push({ game: g.id, acc: id }); } catch {}
+      try { const a = await API.page(id); if (a.in_trash) { gone.add(id); continue; } for (const g of a.properties?.Game?.relation || []) items.push({ game: g.id, acc: id }); } catch {}
     }
-    if (seq !== this._boughtSeq) return;
+    if (seq !== this._boughtSeq) return; accs = accs.filter((id) => !gone.has(id)); if (!accs.length) { box.style.display = "none"; return; }
     await API.resolveTitles([...items.map((x) => x.game), ...accs]).catch(() => {});
     const t = (id) => API.titles.get(id) || {};
     box.replaceChildren(el("div", { class: "bought-h", text: "🎮 مشتري عليه" + (items.length > 1 ? " (" + items.length + ")" : "") }),
       ...(items.length ? items : accs.map((acc) => ({ acc }))).map((x) => el("div", { class: "bought-i" },
         x.game ? el("span", { class: "bought-g", "data-href": "p=" + hexId(x.game), onclick: () => this.nav.openPage(x.game) }, t(x.game).icon ? el("span", { class: "pg-ico" }, iconEl(t(x.game).icon)) : null, el("span", { dir: "auto", text: t(x.game).title || "لعبة" }))
           : el("span", { class: "muted", text: "مفيش لعبة متسجلة على الأكونت ده" }),
-        el("span", { class: "bought-a", "data-href": "p=" + hexId(x.acc), onclick: () => this.nav.openPage(x.acc), dir: "auto", text: "على " + (t(x.acc).title || "الأكونت") }))));
+        el("span", { class: "bought-a", "data-href": "p=" + hexId(x.acc), onclick: () => this.nav.openPage(x.acc), dir: "auto", text: SellMaster.isMasters(this.dbId) ? "على الماستر نفسه" : "على " + (t(x.acc).title || "الأكونت") }))));
     box.style.display = "";
   }
   async loadComments() {

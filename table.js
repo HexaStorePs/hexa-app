@@ -96,6 +96,7 @@ class TableView {
     this.names = Object.keys(this.props);
     const title = this.names.find((n) => this.props[n].type === "title");
     this.titleName = title;
+    this.isMasters = SellMaster.isMasters(this.dbId); this.isChilds = SellMaster.isChilds(this.dbId);
     await Views.load();
     this.nv = Views.of(this.dbId);
     this.views = this.opts.view ? [this.opts.view] : (this.nv?.views?.length ? this.nv.views : [{ name: "Default view", type: "table" }]);
@@ -146,6 +147,10 @@ class TableView {
   async load() {
     const my = ++this.loadSeq, q = this.apiQuery(), ck = "rows." + hexId(this.dbId) + "." + JSON.stringify(q);
     this.status("بيحمّل…");
+    if (this.isMasters) { // which masters have something bought on them
+      await SellMaster.savedBought();
+      SellMaster.loadBought().then((changed) => { if (changed && my === this.loadSeq && this.rows?.length) this.drawBody(); }).catch(() => {});
+    }
     try {
       // the rows this device saw last time show at once; the fresh ones replace them when they arrive
       const old = await Saved.get(ck);
@@ -157,6 +162,7 @@ class TableView {
       this.rows = rows; performance.mark("hexa-rows-fresh");
       Saved.set(ck, rows);
       const ids = rows.flatMap((r) => this.cols().flatMap((n) => relIds(r.properties[n])));
+      if (this.isChilds) ids.push(...rows.flatMap((r) => relIds(r.properties.Master))); // needed to know which row is the master itself, also when the column is hidden
       this.drawBody();
       if (ids.length) { await API.resolveTitles(ids); if (my === this.loadSeq) this.drawBody(); }
     } catch (e) { this.status(e.message); toast(e.message, true); }
@@ -222,6 +228,7 @@ class TableView {
         for (const n of shown) {
           const v = r.properties[n], nodes = n === this.titleName ? [el("b", { dir: "auto", text: plainText(v?.title) || "Untitled" })] : valueNodes(v, this.props[n], (id) => this.nav.openPage(id));
           if (nodes.length) card.append(el("div", { style: { padding: "2px 0", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, ...nodes));
+          const bought = n === this.titleName && this.isMasters && SellMaster.boughtLine(r, (id) => this.nav.openPage(id)); if (bought) card.append(bought);
         }
         col.append(card);
       }
@@ -247,7 +254,7 @@ class TableView {
     if (!this.q) return this.rows;
     // like Notion: the search looks in every column, the names of linked pages and the computed ones included
     const words = this.q.split(/\s+/).filter(Boolean);
-    return this.rows.filter((r) => { const all = Object.values(r.properties).map(searchText).join(" \u0001 ").toLowerCase(); return words.every((w) => all.includes(w)); });
+    return this.rows.filter((r) => { const all = [...Object.values(r.properties).map(searchText), this.isMasters ? SellMaster.boughtText(r) : ""].join(" \u0001 ").toLowerCase(); return words.every((w) => all.includes(w)); });
   }
   drawBody() {
     if (this.view?.type === "board" && this.view.groupBy?.property && this.props[this.view.groupBy.property]) return this.drawBoard();
@@ -322,16 +329,19 @@ class TableView {
       const cell = el("div", { class: "cell" + (isNumeric(v) ? " num" : "") + (READONLY.has(sp.type) ? " ro" : "") });
       if (sp.type === "title") {
         const t = plainText(v?.title);
-        cell.append(el("div", { class: "title-cell" }, r.icon ? el("span", { class: "pg-ico" }, iconEl(r.icon)) : null, el("span", { class: "t", dir: "auto", text: t || "Untitled", style: t ? {} : { color: "var(--text3)" } })));
+        cell.append(el("div", { class: "title-cell" }, r.icon ? el("span", { class: "pg-ico" }, iconEl(r.icon)) : null, el("span", { class: "t", dir: "auto", text: t || "Untitled", style: t ? {} : { color: "var(--text3)" } }),
+          this.isChilds && SellMaster.isSelf(r) ? el("span", { class: "sm-tag", title: "ده الماستر نفسه، مش محسوب تشيلد", text: "👨‍💼 ماستر" }) : null));
+        const bought = this.isMasters && SellMaster.boughtLine(r, (id) => this.nav.openPage(id)); if (bought) cell.append(bought);
       } else if (this.st.bars?.[n] && isNumeric(v)) {
         const x = Number(v.number ?? v.formula?.number ?? v.rollup?.number);
         if (Number.isFinite(x)) cell.append(el("div", { class: "nbar" }, el("span", { class: "nv", text: fmtNum(x) }), el("div", { class: "nb" }, el("div", { style: { width: Math.max(0, Math.min(100, x / this.st.bars[n] * 100)) + "%" } }))));
       } else if (this.st.bars?.[n] && v?.type === "formula" && v.formula?.type === "date" && v.formula.date?.start) { // a date: the bar shows the days left
         const left = Math.round((new Date(v.formula.date.start.slice(0, 10) + "T00:00:00") - new Date(new Date().toDateString())) / 86400000);
+        const full = left - 1; // whole days, the same number «Plus End» shows in PS ORDERS
         cell.classList.add("dbar-cell");
-        cell.append(el("div", { class: "nbar dbar", title: left >= 0 ? "فاضل " + left + " يوم" : "خلص من " + -left + " يوم" }, el("span", { class: "nv" }, ...valueNodes(v, sp)),
+        cell.append(el("div", { class: "nbar dbar", title: (left >= 0 ? "بيخلص يوم " : "خلص يوم ") + v.formula.date.start.slice(0, 10).split("-").reverse().join("/") }, el("span", { class: "nv" + (left < 0 ? " muted" : ""), dir: "rtl", text: left < 0 ? "خلص" : left === 0 ? "النهارده" : left === 1 ? "بكرة" : daysText(full) }),
           el("div", { class: "nb" + (left <= 7 ? " low" : "") }, el("div", { style: { width: Math.max(0, Math.min(100, left / this.st.bars[n] * 100)) + "%" } }))));
-      } else cell.append(...valueNodes(v, sp, (id) => this.nav.openPage(id)));
+      } else cell.append(...valueNodes(n === "childs" && this.isMasters && v ? { ...v, relation: SellMaster.kids(r).real.map((id) => ({ id })) } : v, sp, (id) => this.nav.openPage(id)));
       if (this.st.wrapCols?.[n]) cell.classList.add("wrapc");
       const td = el("td", {}, cell);
       // OPEN on the first column (Notion shows it by the name you see first, e.g. «Orders» in PS ORDERS)
@@ -605,6 +615,9 @@ function inlineDb(b, ctx) {
   })();
   return host;
 }
+
+/* 1 -> يوم واحد, 2 -> يومين, 3..10 -> أيام, 11+ -> يوم */
+function daysText(n) { return n === 1 ? "يوم واحد" : n === 2 ? "يومين" : n + (n <= 10 ? " أيام" : " يوم"); }
 
 /* a page's values as a new page would take them ("Duplicate") */
 function copyProps(r) {

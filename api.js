@@ -99,7 +99,7 @@ const API = {
   remember(p) {
     if (p?.id) { this.last.set(hexId(p.id), p); if (this.last.size > 20000) this.last.delete(this.last.keys().next().value); }
     const t = Object.values(p.properties || {}).find((x) => x.type === "title");
-    this.titles.set(p.id, { title: plainText(t?.title), icon: p.icon, db: p.parent?.database_id });
+    this.titles.set(p.id, { title: plainText(t?.title), icon: p.icon, db: p.parent?.database_id, archived: !!(p.in_trash || p.archived) });
   },
   async resolveTitles(ids) {
     // also the ones only known from a search (name without icon), so the icon shows like Notion's

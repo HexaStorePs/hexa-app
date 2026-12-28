@@ -685,3 +685,29 @@ img.avatar { object-fit: cover; }
 .lv-head .db-title { font-size: 30px; margin: 0; }
 .lv-body { padding: 0 96px 80px; }
 @media (max-width: 760px) { .lv-body { padding: 0 14px 60px; } }
+/* «سجّله للبيع» on a master page */
+.sm-open { background: var(--blue); color: #fff; font-weight: 600; } .sm-open:hover { background: rgb(26, 115, 204); }
+.sm-box { width: min(440px, 94vw); font-size: 14px; } .sm-in { padding: 20px; overflow: auto; } .sm-in h3 { margin: 0; font-size: 18px; } .sm-mail { margin-top: 4px; }
+.sm-in label { display: block; margin: 16px 0 6px; font-weight: 600; }
+.sm-in input { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); }
+.sm-list { height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; margin-top: 6px; }
+.sm-g { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: start; }
+.sm-g img { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; } .sm-g:hover { background: var(--hover); } .sm-g.on, .sm-p.on { background: var(--blue-bg); font-weight: 600; }
+.sm-plats, .sm-acts { display: flex; gap: 8px; flex-wrap: wrap; } .sm-acts { margin-top: 20px; }
+.sm-p, .sm-pri, .sm-sec { font: inherit; padding: 8px 14px; border-radius: 6px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; } .sm-p.on { background: var(--blue-bg); }
+.sm-pri { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; } .sm-pri:disabled { opacity: .45; cursor: default; }
+.sm-warn { color: var(--red); margin-top: 6px; min-height: 20px; }
+.sm-tag { background: var(--c-blue); color: var(--tag-text); border-radius: 4px; padding: 1px 7px; font-size: 12px; white-space: nowrap; }
+.sm-tag { flex: none; }
+.sm-self { width: max-content; max-width: 100%; margin: 4px 0 2px; padding: 1px 8px; border-radius: 4px; background: var(--c-blue); color: var(--tag-text); font-size: 12px; cursor: pointer; }
+.sm-self:hover { filter: brightness(.97); }
+.sm-note { margin: 0 0 14px; padding: 9px 12px; border-radius: 8px; background: var(--c-blue); color: var(--tag-text); font-size: 14px; }
+.sm-info { margin-top: 10px; padding: 7px 10px; border-radius: 6px; background: var(--c-blue); color: var(--tag-text); font-size: 13px; }
+/* «مشتري عليه» under the master's name in the Masters table */
+.sm-bought { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 12px; line-height: 19px; overflow: hidden; white-space: nowrap; font-weight: 400; }
+.cell .sm-bought { margin-left: 26px; }
+.sm-bt { flex: none; padding: 0 6px; border-radius: 4px; background: var(--c-green); color: var(--tag-text); }
+.sm-bg { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--text2); cursor: pointer; }
+.sm-bg > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.sm-bg:hover { color: var(--text); text-decoration: underline; }
+.sm-bought .sm-bg img { width: 14px; height: 14px; object-fit: cover; border-radius: 2px; flex: none; }
