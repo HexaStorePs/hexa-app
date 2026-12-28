@@ -1,6 +1,6 @@
 {
- "version": "2.2",
- "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v2.2/HEXA.exe",
- "sha256": "a203ad55fc42b2c16a00798d2a2699c96f3d36659ed871fd1379f6430cd72c10",
- "notes": "جداول الماسترز والتشيلدات في صفحات الشركا بقت لينكات وبتفتح صفحة لوحدها زي نوشن"
+ "version": "2.3",
+ "url": "https://github.com/HexaStorePs/hexa-app/releases/download/v2.3/HEXA.exe",
+ "sha256": "d59b724498bc799743c684007f06c210a471c17a46bcf1813d1cba24866f55fd",
+ "notes": "زرار «سجّله للبيع» في صفحة الماستر، وعلامة «مشتري عليه» في جدول الماسترز، والماستر ما يتحسبش من الـ 4 تشيلد، وأيام البلص الفاضلة بدل التاريخ، وتصليح رصيد الماستر لما أكونت يتمسح"
 }
