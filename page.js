@@ -20,6 +20,7 @@ class PageView {
       el("button", { class: "icon-btn", title: this.full ? "اعرض جنب الجدول" : "افتح صفحة كاملة", text: this.full ? "⇥" : "⤢", onclick: () => this.toggleFull() }),
       el("div", { style: { flex: 1 } }),
       this.saved = el("span", { class: "muted", style: { fontSize: "12px", marginRight: "8px" } }),
+      Net.chip(),
       el("button", { class: "icon-btn", title: "سجل التعديلات بتاع الصفحة دي", text: "🕘", onclick: () => LogPanel.open({ page: this.id }) }),
       el("button", { class: "icon-btn", text: "•••", onclick: (e) => this.menu(e.currentTarget) }));
     this.box.append(top, this.body);

@@ -257,6 +257,7 @@ class TableView {
     return this.rows.filter((r) => { const all = [...Object.values(r.properties).map(searchText), this.isMasters ? SellMaster.boughtText(r) : ""].join(" \u0001 ").toLowerCase(); return words.every((w) => all.includes(w)); });
   }
   drawBody() {
+    if (!this.st) return; // still opening
     if (this.view?.type === "board" && this.view.groupBy?.property && this.props[this.view.groupBy.property]) return this.drawBoard();
     if (this.view?.type === "list") return this.drawList();
     const cols = this.cols(), rows = this.visibleRows();
@@ -330,6 +331,7 @@ class TableView {
       if (sp.type === "title") {
         const t = plainText(v?.title);
         cell.append(el("div", { class: "title-cell" }, r.icon ? el("span", { class: "pg-ico" }, iconEl(r.icon)) : null, el("span", { class: "t", dir: "auto", text: t || "Untitled", style: t ? {} : { color: "var(--text3)" } }),
+          Outbox.has(r.id) ? el("span", { class: "wait-mark", title: "لسه ما اتبعتش، هيتبعت لوحده لما النت يرجع", text: "⏳" }) : null,
           this.isChilds && SellMaster.isSelf(r) ? el("span", { class: "sm-tag", title: "ده الماستر نفسه، مش محسوب تشيلد", text: "👨‍💼 ماستر" }) : null));
         const bought = this.isMasters && SellMaster.boughtLine(r, (id) => this.nav.openPage(id)); if (bought) cell.append(bought);
       } else if (this.st.bars?.[n] && isNumeric(v)) {

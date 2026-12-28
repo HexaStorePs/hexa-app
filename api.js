@@ -38,14 +38,36 @@ const API = {
   titles: new Map(),    // page id -> {title, icon, db}
   ws: null,
 
+  /** one request to the server. Not reaching it is marked (e.net); a refusal by the server itself isn't */
+  async ask(method, path, body) {
+    const quick = /^\/(v1\/|hexa\/(workspace|views|titles|find|me|people|notion-users|comments|lock|log|trash|blocks)\b)/.test(path), stop = new AbortController(); let r;
+    // the Wi-Fi can be on with no internet behind it, and then nothing ever fails: after 5 silent seconds ask a small question, and no answer to that either means it's gone
+    const wait = path === "/hexa/status" ? setTimeout(() => stop.abort(), 5000) : quick ? setTimeout(async () => { if (!(await Net.ping())) stop.abort(); }, 5000) : 0;
+    try {
+      r = await fetch(SERVER + path, {
+        method, headers: { "content-type": "application/json", "notion-version": "2022-06-28", ...(this.token ? { authorization: "Bearer " + this.token } : {}) },
+        body: body === undefined ? undefined : JSON.stringify(body), signal: stop.signal,
+      });
+    } catch { throw Net.error("net"); } finally { clearTimeout(wait); }
+    if (r.status >= 502 || r.status === 429 || r.status === 402) throw Net.error("server"); // down, too busy, or over the plan's limit
+    const j = await r.json().catch(() => null);
+    if (!j && (r.ok || r.status >= 500)) throw Net.error("net"); // not our server's answer (a hotel's Wi-Fi page...)
+    if (r.status === 500 && (path === "/hexa/status" || !(await Net.ping()))) throw Net.error("server");
+    if (r.status === 401 && !path.startsWith("/hexa/login") && !path.startsWith("/hexa/activate")) { this.signOut(); throw new Error(j?.message || "الجلسة انتهت"); }
+    if (!r.ok) throw new Error(j?.message || "خطأ " + r.status);
+    return j;
+  },
   async call(method, path, body) {
-    const r = await fetch(SERVER + path, {
-      method, headers: { "content-type": "application/json", "notion-version": "2022-06-28", ...(this.token ? { authorization: "Bearer " + this.token } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    const j = await r.json().catch(() => ({}));
-    if (r.status === 401 && !path.startsWith("/hexa/login") && !path.startsWith("/hexa/activate")) { this.signOut(); throw new Error(j.message || "الجلسة انتهت"); }
-    if (!r.ok) throw new Error(j.message || "خطأ " + r.status);
+    if (Net.state !== "up" && this.token && Local.can(method, path)) return Local.answer(method, path, body);
+    const t = Date.now(); let j;
+    try { j = await this.ask(method, path, body); }
+    catch (e) {
+      if (!e.net) throw e;
+      Net.lost(e.net);
+      if (this.token && Local.can(method, path)) return Local.answer(method, path, body, t); // t: it may have reached the server all the same
+      throw new Error(/^\/hexa\/(login|activate)/.test(path) ? e.message + ". أول دخول على الجهاز لازم يكون فيه نت." : Net.NEEDS);
+    }
+    if (this.token) Mirror.learn(method, path, body, j);
     return j;
   },
   async login(name, password) { this.setSession(await this.call("POST", "/hexa/login", { name, password })); },
@@ -55,9 +77,9 @@ const API = {
     localStorage.setItem(TOKEN_KEY, d.token); localStorage.setItem(USER_KEY, JSON.stringify(this.user));
   },
   signOut() {
-    Saved.clear();
+    Saved.clear(); Box.wipe(); Net.stop();
     localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(USER_KEY); this.token = ""; this.user = null;
-    if (globalThis.App) App.start();
+    if (typeof App !== "undefined") App.start();
   },
   async logout() { try { await this.call("POST", "/hexa/logout", {}); } catch {} this.signOut(); },
 

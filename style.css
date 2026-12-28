@@ -711,3 +711,15 @@ img.avatar { object-fit: cover; }
 .sm-bg > span:last-child { overflow: hidden; text-overflow: ellipsis; }
 .sm-bg:hover { color: var(--text); text-decoration: underline; }
 .sm-bought .sm-bg img { width: 14px; height: 14px; object-fit: cover; border-radius: 2px; flex: none; }
+/* working without internet: the sign in the bar and the list behind it */
+.net-chip { flex: none; height: 28px; padding: 0 10px; border-radius: 6px; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer; background: var(--c-orange); color: var(--tag-text); margin: 0 4px; }
+.net-chip.send { background: var(--c-blue); } .net-chip.bad { background: var(--c-red); } .net-chip:hover { filter: brightness(.97); }
+.wait-mark { flex: none; font-size: 12px; opacity: .75; }
+.net-panel { padding: 12px 14px; font-size: 14px; line-height: 1.6; } .np-h { font-weight: 600; font-size: 15px; } .np-t { color: var(--text2); font-size: 13px; margin: 2px 0 8px; }
+.np-s { margin: 12px 0 2px; font-size: 12px; font-weight: 600; color: var(--text2); }
+.np-i { padding: 8px 0; border-bottom: 1px solid var(--line2); overflow-wrap: anywhere; } .np-i:last-child { border-bottom: 0; } .np-i.bad { background: var(--c-red); color: var(--tag-text); border: 0; border-radius: 8px; padding: 10px 12px; margin: 8px 0; }
+.np-was { color: var(--text2); text-decoration: line-through; } .np-i.bad .np-was, .np-i.bad .np-t { color: inherit; opacity: .8; }
+.np-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; } .np-two > div { background: var(--bg); color: var(--text); border-radius: 6px; padding: 6px 10px; } .np-two small { display: block; color: var(--text2); font-size: 12px; }
+.np-acts { display: flex; gap: 8px; margin-top: 6px; } .np-b, .np-l { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 6px; cursor: pointer; } .np-b { background: var(--blue); color: #fff; } .np-l { border: 1px solid var(--line); background: var(--bg); color: var(--text); } .np-b:disabled, .np-l:disabled { opacity: .5; }
+@media (max-width: 760px) { .net-chip { max-width: 46vw; overflow: hidden; text-overflow: ellipsis; } }
+.np-row { display: flex; align-items: flex-start; gap: 10px; } .np-what { flex: 1; min-width: 0; } .np-row .np-l { flex: none; padding: 3px 10px; }

@@ -6,8 +6,9 @@ const App = {
   root: document.getElementById("app"),
 
   async start() {
-    Pop.closeAll(); this.peek?.close?.();
+    Pop.closeAll(); this.peek?.close?.(); this.view = this.current = null; // signed out and in again: nothing of the old screen is left
     if (!API.token) return this.loginScreen();
+    await Net.begin();
     // open at once with what this device saw last time, then bring everything fresh in the background (all three together)
     const [ws, vs] = await Promise.all([Saved.get("ws"), Saved.get("views")]);
     People.load().then(() => this.view?.drawBody?.()); const fresh = Promise.all([API.workspace(true), Views.load(true), API.call("GET", "/hexa/me").then((u) => { API.user = u; localStorage.setItem(USER_KEY, JSON.stringify(u)); })]);
@@ -144,7 +145,7 @@ const App = {
       { icon: Theme.get() === "dark" ? "☀" : "☾", text: Theme.get() === "dark" ? "الوضع الفاتح" : "الوضع الغامق (Dark mode)", run: () => this.flipTheme() },
       ...(u.role === "admin" ? [{ icon: "➕", text: "دعوة شخص جديد", sub: [["partner", "شريك"], ["employee", "موظف"], ["admin", "ماسك السيستم"]].map(([r, l]) => ({ icon: "", text: l, run: () => this.invite(r, l) })) }] : []),
       "-",
-      { icon: "⎋", text: "اخرج", danger: true, run: () => API.logout() },
+      { icon: "⎋", text: "اخرج", danger: true, run: () => { if (Outbox.mine().length && !confirm("عندك " + Net.edits(Outbox.mine().length) + " لسه ما اتبعتتش. لو خرجت هتفضل محفوظة على الجهاز ده، وهتتبعت لما تدخل تاني بنفس الاسم. تخرج؟")) return; API.logout(); } },
     ], { width: 260 });
   },
   async invite(role, label) {
@@ -172,6 +173,7 @@ const App = {
       el("button", { class: "icon-btn", text: "☰", title: "الشريط الجانبي", onclick: () => this.toggleSide() }),
       ...crumbs.flatMap((c, i) => [i ? el("span", { class: "crumb-sep", text: "/" }) : null, el("div", { class: "crumb", onclick: c.go || null }, c.icon ? iconEl(c.icon) : null, el("span", { dir: "auto", text: c.text }))]),
       el("div", { class: "spacer" }),
+      Net.chip(),
       el("span", { class: "ver-chip", title: "نسخة البرنامج" }),
       el("button", { class: "upd-btn", onclick: () => window.HexaUpdate?.go() }),
       this.current ? el("button", { class: "top-btn", text: "🕘", title: "سجل التعديلات بتاع الجدول ده", onclick: () => LogPanel.open({ table: API.dbInfo(this.current)?.title || "" }) }) : null,
