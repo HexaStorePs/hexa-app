@@ -46,7 +46,7 @@ const SellMaster = {
       ...list.map((x) => el("span", { class: "sm-bg", "data-href": "p=" + hexId(x.acc), onclick: (e) => { e.stopPropagation(); open(x.acc); } }, x.icon ? iconEl(x.icon) : null, el("span", { dir: "auto", text: name(x) }))));
   },
   boughtText(master) { const list = this.bought.get(master.id); return list?.length ? "مشتري عليه " + list.map((x) => x.title).join(" ") : ""; }, // for the table's search
-  duration(name) { const m = /(\d+)\s*month/i.exec(name); return !/^\s*plus\b/i.test(name) || !m ? null : m[1] === "1" ? "1 Month" : m[1] === "3" || m[1] === "12" ? m[1] + " Months" : null; },
+  duration(name) { const m = /(\d+)\s*month/i.exec(name); return !/^\s*plus\b/i.test(name) || !m ? null : m[1] === "1" ? "1 Month" : ["3", "6", "9", "12"].includes(m[1]) ? m[1] + " Months" : null; },
 
   // the child that is the master itself: linked to it, or left without any master
   async twin(master, email, childsDb) {

@@ -1,6 +1,6 @@
 /* HEXA app: keeps the app's own files on the device, so it opens at once and also without internet.
    The data isn't here: offline.js keeps it (and what was changed meanwhile) */
-const CACHE = "hexa-app-v28", PICS = "hexa-pics-1";
+const CACHE = "hexa-app-v29", PICS = "hexa-pics-1";
 const SHELL = ["./", "./index.html", "./style.css", "./flags.js", "./api.js", "./offline.js", "./ui.js", "./views.js", "./table.js", "./propmenu.js", "./blocks.js", "./page.js", "./invoice.js", "./sellmaster.js", "./app.js", "./pwa.js", "./app.webmanifest", "./icons/app192.png", "./icons/logo.png", "./icons/icon32.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE && k !== PICS).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
